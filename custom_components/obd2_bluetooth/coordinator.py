@@ -20,6 +20,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DETECT_RETRY,
     DOMAIN,
+    SENSOR_DEFAULT_INTERVALS,
 )
 from .custom_pid import evaluate_formula
 from .elm import ElmError, ElmLink, ElmTimeout
@@ -84,7 +85,10 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if key in configured:
             return max(1, min(300, int(configured[key])))
         return max(1, min(300, int(
-            fallback or self._entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+            fallback
+            or SENSOR_DEFAULT_INTERVALS.get(
+                key, self._entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+            )
         )))
 
     def _due(self, key: str, now: float, interval: int) -> bool:
