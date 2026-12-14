@@ -187,8 +187,10 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 else:
                     values.pop(key, None)
             except ElmTimeout:
+                values.pop(key, None)
                 _LOGGER.debug("Custom PID %s timed out", item.get("name"))
             except (ValueError, KeyError) as err:
+                values.pop(key, None)
                 _LOGGER.warning("Custom PID %s failed to decode: %s", item.get("name"), err)
             self._scheduled(key, time.monotonic(), interval)
 
