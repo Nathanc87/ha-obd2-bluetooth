@@ -36,7 +36,7 @@ This integration talks to **Bluetooth Classic** adapters (the OBDLink MX and LX,
 
 The integration asks the vehicle which standard readings it supports and only polls those. On vehicles with several control modules (engine and transmission), it merges every module's answer. Readings your vehicle doesn't report stay unavailable; disable them if you like.
 
-You can also create **custom PID sensors** from the integration's Configure menu. Define the OBD mode, PID, optional ECU CAN header, response byte count, formula, unit and update interval. The integration tests the request and displays the raw response and calculated value before you save. Custom sensors can be edited, removed or disabled without editing YAML or Python.
+You can also create **custom PID sensors** from the integration's Configure menu. Define the OBD mode, PID, optional ECU CAN header, response byte count (up to 32 bytes, including ISO-TP multi-frame replies), formula, unit and update interval. The integration tests the request and displays the raw response and calculated value before you save. Custom sensors can be edited, removed or disabled without editing YAML or Python.
 
 Custom requests support read-only OBD modes 01, 06, 09 and 22. Mode 22 is useful for manufacturer-specific data such as Ford enhanced PIDs. Formula variables A-H refer to response bytes; arithmetic and the abs, round, min and max functions are supported. Examples: `A-40` for a temperature offset, `A*256+B` for a 16-bit value, or `A*10/16` for scaling.
 
