@@ -13,6 +13,7 @@ from homeassistant.const import (
     REVOLUTIONS_PER_MINUTE,
     EntityCategory,
     UnitOfElectricPotential,
+    UnitOfLength,
     UnitOfPressure,
     UnitOfSpeed,
     UnitOfTemperature,
@@ -79,6 +80,35 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     _pct("throttle", "Throttle position", "mdi:speedometer"),
     _kpa("intake_pressure", "Intake manifold pressure"),
     _kpa("baro_pressure", "Barometric pressure"),
+    SensorEntityDescription(
+        key="sync3_gps_latitude", name="SYNC 3 GPS Latitude",
+        icon="mdi:latitude", native_unit_of_measurement="°", state_class=M,
+        suggested_display_precision=6,
+    ),
+    SensorEntityDescription(
+        key="sync3_gps_longitude", name="SYNC 3 GPS Longitude",
+        icon="mdi:longitude", native_unit_of_measurement="°", state_class=M,
+        suggested_display_precision=6,
+    ),
+    SensorEntityDescription(
+        key="sync3_gps_altitude", name="SYNC 3 GPS Altitude",
+        icon="mdi:altimeter", native_unit_of_measurement=UnitOfLength.METERS,
+        state_class=M, suggested_display_precision=0,
+    ),
+    SensorEntityDescription(
+        key="sync3_gps_speed", name="SYNC 3 GPS Speed",
+        icon="mdi:speedometer", native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
+        state_class=M, suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key="sync3_gps_heading", name="SYNC 3 GPS Heading",
+        icon="mdi:compass", native_unit_of_measurement="°", state_class=M,
+        suggested_display_precision=0,
+    ),
+    SensorEntityDescription(
+        key="sync3_gps_fix", name="SYNC 3 GPS Fix",
+        icon="mdi:satellite-variant",
+    ),
     SensorEntityDescription(
         key="maf", name="Mass air flow", icon="mdi:weather-windy",
         native_unit_of_measurement="g/s", state_class=M,

@@ -97,23 +97,76 @@ class ElmLink:
         pid = pid.upper()
         response_prefix = f"{int(mode, 16) + 0x40:02X}{pid}"
         selected_header = bool(header)
+        # For 11-bit CAN, the ECU response arbitration ID is normally
+        # request ID + 8 (e.g. APIM request 7D0 replies on 7D8).
+        response_header = header.upper()
+        if selected_header and len(response_header) == 3:
+            response_header = f"{(int(response_header, 16) + 8) & 0x7FF:03X}"
         async with self._request_lock:
             try:
                 if selected_header:
                     await self.command("ATH1")
                     await self.command(f"ATSH{header.upper()}")
                 lines = await self.command(f"{mode}{pid}", timeout)
+                # ELM adapters return ISO-TP single-frame or multi-frame
+                # responses. With headers enabled, each CAN frame is prefixed
+                # by the ECU ID (e.g. 7D0). Reassemble first/consecutive frames
+                # before returning the UDS/OBD payload.
+                frames: list[bytes] = []
                 for line in lines:
                     compact = line.replace(" ", "").upper()
-                    # With headers enabled, the ECU CAN ID precedes the response.
-                    index = compact.find(response_prefix)
-                    if index < 0:
+                    if selected_header:
+                        if not compact.startswith(response_header):
+                            continue
+                        frame_hex = compact[len(response_header):]
+                    else:
+                        index = compact.find(response_prefix)
+                        if index < 0:
+                            continue
+                        try:
+                            return bytes.fromhex(compact[index + len(response_prefix):])
+                        except ValueError:
+                            continue
+                    if len(frame_hex) < 2 or len(frame_hex) % 2:
                         continue
-                    payload_hex = compact[index + len(response_prefix):]
                     try:
-                        return bytes.fromhex(payload_hex)
+                        frames.append(bytes.fromhex(frame_hex))
                     except ValueError:
                         continue
+
+                # ISO-TP Single Frame (0x0n) or First Frame (0x1n) followed
+                # by Consecutive Frames (0x2n). Ignore unrelated CAN traffic.
+                for frame_index, frame in enumerate(frames):
+                    if not frame:
+                        continue
+                    # With ATH1, ELM commonly prints the CAN DLC between
+                    # arbitration ID and ISO-TP data (e.g. 7D8 08 10 12 ...).
+                    if len(frame) >= 2 and frame[0] <= 8 and frame[0] == len(frame) - 1:
+                        frame = frame[1:]
+                    frame_type = frame[0] >> 4
+                    if frame_type == 0:
+                        length = frame[0] & 0x0F
+                        payload = frame[1:1 + length]
+                        if payload.startswith(bytes.fromhex(response_prefix)):
+                            return payload[len(bytes.fromhex(response_prefix)):]
+                    elif frame_type == 1 and len(frame) >= 2:
+                        total_length = ((frame[0] & 0x0F) << 8) | frame[1]
+                        payload = bytearray(frame[2:])
+                        expected_sequence = 1
+                        for consecutive in frames[frame_index + 1:]:
+                            if not consecutive or consecutive[0] >> 4 != 2:
+                                continue
+                            sequence = consecutive[0] & 0x0F
+                            if sequence != expected_sequence:
+                                break
+                            payload.extend(consecutive[1:])
+                            expected_sequence = (expected_sequence + 1) & 0x0F
+                            if len(payload) >= total_length:
+                                break
+                        payload = payload[:total_length]
+                        prefix = bytes.fromhex(response_prefix)
+                        if len(payload) >= len(prefix) and payload.startswith(prefix):
+                            return bytes(payload[len(prefix):])
                 return None
             finally:
                 if selected_header and not self._closed:
