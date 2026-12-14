@@ -20,6 +20,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DETECT_RETRY,
     DOMAIN,
+    MAX_REQUESTS_PER_UPDATE,
     SENSOR_DEFAULT_INTERVALS,
 )
 from .custom_pid import evaluate_formula
@@ -137,8 +138,11 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, link: ElmLink, supported: set[int], values: dict[str, Any]
     ) -> None:
         now = time.monotonic()
+        requests = 0
         order = [PROBE_PID] + sorted(p for p in PIDS if p != PROBE_PID)
         for pid in order:
+            if requests >= MAX_REQUESTS_PER_UPDATE:
+                break
             if pid not in supported:
                 continue
             keys = PID_KEYS.get(pid, ())
@@ -147,6 +151,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             schedule_key = f"mode01_{pid:02X}"
             if not self._due(schedule_key, now, interval):
                 continue
+            requests += 1
             try:
                 raw = await link.query(pid)
             except ElmTimeout:
@@ -160,12 +165,15 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             values.update(decode(pid, raw))
 
         for item in self._entry.options.get("custom_pids", []):
+            if requests >= MAX_REQUESTS_PER_UPDATE:
+                break
             if not item.get("enabled", True):
                 continue
             key = f"custom_{item['id']}"
             interval = self._interval(key, item.get("interval", DEFAULT_SCAN_INTERVAL))
             if not self._due(key, time.monotonic(), interval):
                 continue
+            requests += 1
             try:
                 raw = await link.query_custom(
                     item["mode"], item["pid"], item.get("header", "")
