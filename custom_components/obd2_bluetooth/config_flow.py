@@ -159,7 +159,25 @@ class ObdOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["sensor_intervals", "custom_pids"],
+            menu_options=["sensor_intervals", "custom_pids", "sync3_gps"],
+        )
+
+    async def async_step_sync3_gps(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            options = dict(self.config_entry.options)
+            options["sync3_gps_enabled"] = user_input["enabled"]
+            return self.async_create_entry(title="", data=options)
+
+        return self.async_show_form(
+            step_id="sync3_gps",
+            data_schema=vol.Schema({
+                vol.Required(
+                    "enabled",
+                    default=self.config_entry.options.get("sync3_gps_enabled", False),
+                ): bool
+            }),
         )
 
     async def async_step_sensor_intervals(
