@@ -86,6 +86,38 @@ class ElmLink:
         answers = await self.query_all(pid, timeout)
         return answers[0] if answers else None
 
+    async def query_custom(
+        self, mode: str, pid: str, header: str = "", timeout: float = 5.0
+    ) -> bytes | None:
+        """Query a configured mode/PID, optionally addressing one CAN ECU."""
+        mode = mode.upper()
+        pid = pid.upper()
+        response_prefix = f"{int(mode, 16) + 0x40:02X}{pid}"
+        selected_header = bool(header)
+        try:
+            if selected_header:
+                await self.command("ATH1")
+                await self.command(f"ATSH{header.upper()}")
+            lines = await self.command(f"{mode}{pid}", timeout)
+            for line in lines:
+                compact = line.replace(" ", "").upper()
+                # With headers enabled, the ECU CAN ID precedes the response.
+                index = compact.find(response_prefix)
+                if index < 0:
+                    continue
+                payload_hex = compact[index + len(response_prefix):]
+                try:
+                    return bytes.fromhex(payload_hex)
+                except ValueError:
+                    continue
+            return None
+        finally:
+            if selected_header and not self._closed:
+                # Restore functional CAN addressing and the normal header-free
+                # display used by the standard Mode 01 decoder.
+                await self.command("ATSH7DF")
+                await self.command("ATH0")
+
     async def supported_pids(self) -> set[int]:
         supported: set[int] = set()
         for base in (0x00, 0x20, 0x40):
