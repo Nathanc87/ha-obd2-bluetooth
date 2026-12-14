@@ -79,7 +79,7 @@
           "mode": "OBD mode (hex)",
           "pid": "PID (hex)",
           "header": "ECU CAN header (optional, e.g. 7E1)",
-          "response_bytes": "Number of response bytes used",
+          "response_bytes": "Number of response bytes to read (1–32)",
           "formula": "Formula (e.g. A*10/16)",
           "unit": "Unit of measurement",
           "interval": "Update interval (seconds)",
