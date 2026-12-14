@@ -39,3 +39,6 @@ SENSOR_DEFAULT_INTERVALS = {
     "dtc_count": 30,
     "check_engine": 30,
 }
+
+# Limit OBD requests per scheduler tick so large PID sets are spread over time.
+MAX_REQUESTS_PER_UPDATE = 6
