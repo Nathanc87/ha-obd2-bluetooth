@@ -210,6 +210,7 @@ class ObdOptionsFlow(OptionsFlow):
             vol.Optional("unit", default=item.get("unit", "")): str,
             vol.Required("interval", default=item.get("interval", 5)):
                 vol.All(vol.Coerce(int), vol.Range(min=1, max=300)),
+            vol.Optional("enabled", default=item.get("enabled", True)): bool,
         })
 
     async def async_step_custom_pid_add(
