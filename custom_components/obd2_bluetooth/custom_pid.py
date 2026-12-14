@@ -62,7 +62,11 @@ def evaluate_formula(formula: str, payload: bytes) -> float | int:
         raise FormulaError(str(err)) from err
     if isinstance(result, bool) or not isinstance(result, (int, float)):
         raise FormulaError("Formula must return a number")
-    if not math.isfinite(float(result)):
+    try:
+        finite = math.isfinite(float(result))
+    except OverflowError as err:
+        raise FormulaError("Formula result is too large") from err
+    if not finite:
         raise FormulaError("Formula result must be finite")
     return round(result, 3) if isinstance(result, float) else result
 
