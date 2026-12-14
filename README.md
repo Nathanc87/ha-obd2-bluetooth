@@ -38,7 +38,7 @@ The integration asks the vehicle which standard readings it supports and only po
 
 You can also create **custom PID sensors** from the integration's Configure menu. Define the OBD mode, PID, optional ECU CAN header, response byte count, formula, unit and update interval. The integration tests the request and displays the raw response and calculated value before you save. Custom sensors can be edited, removed or disabled without editing YAML or Python.
 
-Custom requests support read-only OBD modes 01, 02, 06, 09 and 22. Mode 22 is useful for manufacturer-specific data such as Ford enhanced PIDs. Formula variables A-H refer to response bytes; arithmetic and the abs, round, min and max functions are supported.
+Custom requests support read-only OBD modes 01, 06, 09 and 22. Mode 22 is useful for manufacturer-specific data such as Ford enhanced PIDs. Formula variables A-H refer to response bytes; arithmetic and the abs, round, min and max functions are supported.
 
 ## Requirements
 
