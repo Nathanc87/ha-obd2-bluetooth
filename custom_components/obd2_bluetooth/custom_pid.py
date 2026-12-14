@@ -80,8 +80,8 @@ def validate_custom_pid(item: dict[str, Any]) -> dict[str, Any]:
 
     if not name:
         raise FormulaError("A sensor name is required")
-    if not re.fullmatch(r"[0-9A-F]{2}", mode):
-        raise FormulaError("Mode must be exactly two hexadecimal characters")
+    if mode not in {"01", "02", "06", "09", "22"}:
+        raise FormulaError("Only read-only OBD modes 01, 02, 06, 09 and 22 are supported")
     if not re.fullmatch(r"(?:[0-9A-F]{2}|[0-9A-F]{4})", pid):
         raise FormulaError("PID must be two or four hexadecimal characters")
     if header and not re.fullmatch(r"[0-9A-F]{3}", header):
