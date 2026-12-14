@@ -88,7 +88,7 @@
       },
       "custom_pid_test": {
         "title": "Test custom PID",
-        "description": "Raw response: {raw}\\nCalculated value: {value}\\nTest result: {error}\\n\\nA failed test does not prevent saving. The vehicle may need to be running or the ECU may not support this PID.",
+        "description": "Raw response: {raw}\nCalculated value: {value}\nTest result: {error}\n\nA failed test does not prevent saving. The vehicle may need to be running or the ECU may not support this PID.",
         "data": {
           "save": "Save this custom sensor"
         }
