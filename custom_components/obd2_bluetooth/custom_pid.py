@@ -90,8 +90,8 @@ def validate_custom_pid(item: dict[str, Any]) -> dict[str, Any]:
         raise FormulaError("PID must be two or four hexadecimal characters")
     if header and not re.fullmatch(r"(?:[0-9A-F]{3}|[0-9A-F]{8})", header):
         raise FormulaError("CAN header must be three or eight hexadecimal characters, e.g. 7E1")
-    if not 1 <= response_bytes <= 8:
-        raise FormulaError("Response byte count must be between 1 and 8")
+    if not 1 <= response_bytes <= 32:
+        raise FormulaError("Response byte count must be between 1 and 32")
     if not 1 <= interval <= 300:
         raise FormulaError("Update interval must be between 1 and 300 seconds")
     if len(formula) > 100:
