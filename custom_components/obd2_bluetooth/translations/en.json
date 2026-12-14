@@ -40,9 +40,9 @@
       },
       "sensor_intervals": {
         "title": "Sensor update intervals",
-        "description": "Set a default polling interval and override it for individual sensors. Values are target intervals in seconds; requests are sent sequentially, so actual updates may be slower when many PIDs are enabled.",
+        "description": "Set individual target polling intervals in seconds. Requests are sent sequentially, so actual updates may be slower when many PIDs are enabled.",
         "data": {
-          "scan_interval": "Default interval (seconds)",
+          "scan_interval": "Fallback interval (seconds)",
           "interval_adapter_voltage": "Starter battery voltage interval (seconds)",
           "interval_ecu_voltage": "ECU voltage interval (seconds)",
           "interval_rpm": "Engine RPM interval (seconds)",
@@ -82,7 +82,8 @@
           "response_bytes": "Number of response bytes used",
           "formula": "Formula (e.g. A*10/16)",
           "unit": "Unit of measurement",
-          "interval": "Update interval (seconds)"
+          "interval": "Update interval (seconds)",
+          "enabled": "Enable this custom sensor"
         }
       },
       "custom_pid_test": {
