@@ -34,7 +34,11 @@ This integration talks to **Bluetooth Classic** adapters (the OBDLink MX and LX,
 | ECU voltage, run time since start | |
 | Adapter connected | Diagnostic. |
 
-The integration asks the vehicle which readings it supports and only polls those. On vehicles with several control modules (engine and transmission), it merges every module's answer. Readings your vehicle doesn't report stay unavailable; disable them if you like.
+The integration asks the vehicle which standard readings it supports and only polls those. On vehicles with several control modules (engine and transmission), it merges every module's answer. Readings your vehicle doesn't report stay unavailable; disable them if you like.
+
+You can also create **custom PID sensors** from the integration's Configure menu. Define the OBD mode, PID, optional ECU CAN header, response byte count, formula, unit and update interval. The integration tests the request and displays the raw response and calculated value before you save. Custom sensors can be edited, removed or disabled without editing YAML or Python.
+
+Custom requests support read-only OBD modes 01, 06, 09 and 22. Mode 22 is useful for manufacturer-specific data such as Ford enhanced PIDs. Formula variables A-H refer to response bytes; arithmetic and the abs, round, min and max functions are supported. Examples: `A-40` for a temperature offset, `A*256+B` for a 16-bit value, or `A*10/16` for scaling.
 
 ## Requirements
 
@@ -71,13 +75,13 @@ You only pair once. After that, Home Assistant reconnects whenever the adapter w
 
 ## Behavior
 
-- **Poll interval**: 5 s by default. Change it under the integration's **Configure** option (2–60 s).
+- **Sensor intervals**: each standard sensor has its own configurable interval (1–300 s), and every custom PID has its own interval. Suggested defaults are faster for RPM and speed and slower for fuel level and ambient temperature. Requests are still sent one at a time over the ELM327 connection, so actual updates can be slower when many sensors are due.
 - **Adapter asleep**: reconnect attempts back off from 15 s up to 5 min. Each failed attempt ties up the radio for about 5 s, which would otherwise disrupt Bluetooth LE scanning for your other devices.
 - **One connection at a time**: while Home Assistant holds the link, phone apps can't connect to the adapter. Disable the integration entry to free it.
 
 ## Security
 
-- **Read-only.** The integration only reads Mode 01 live data and the adapter voltage. It never clears codes, writes to the ECU or sends commands that change the vehicle.
+- **Read-only.** Standard polling and custom PID requests are restricted to read-only OBD modes. The integration does not provide ECU write, clear-code, reset or coding commands.
 - **Nothing secret is stored.** The config entry holds the adapter's Bluetooth address and model only. No passwords, tokens or cloud accounts.
 - **Cheap ELM327 clones are open to anyone nearby.** Many stay discoverable and use a fixed PIN such as `1234` or `0000`, so anyone in Bluetooth range can connect while the ignition is on. Unplug the adapter when the vehicle is parked somewhere public, or use one that only pairs after a button press (the OBDLink MX and MX+ do this).
 

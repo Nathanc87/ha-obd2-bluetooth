@@ -105,13 +105,36 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(ObdSensor(coordinator, d) for d in SENSORS)
+    entities = [ObdSensor(coordinator, d) for d in SENSORS]
+    entities.extend(
+        ObdCustomSensor(coordinator, item)
+        for item in entry.options.get("custom_pids", [])
+        if item.get("enabled", True)
+    )
+    async_add_entities(entities)
 
 
 class ObdSensor(ObdEntity, SensorEntity):
     def __init__(self, coordinator, description: SensorEntityDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
+
+    @property
+    def native_value(self):
+        return self._value
+
+
+class ObdCustomSensor(ObdEntity, SensorEntity):
+    """A sensor created from a user-defined OBD PID."""
+
+    def __init__(self, coordinator, item: dict) -> None:
+        key = f"custom_{item['id']}"
+        super().__init__(coordinator, key)
+        self._attr_name = item["name"]
+        self._attr_native_unit_of_measurement = item.get("unit") or None
+        self._attr_icon = "mdi:car-info"
+        self._attr_suggested_display_precision = 2
+        self._attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
     def native_value(self):

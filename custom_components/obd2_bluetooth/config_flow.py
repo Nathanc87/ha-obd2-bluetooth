@@ -1,4 +1,4 @@
-"""Config flow: scan (Classic), pair, and verify the adapter answers."""
+"""Config flow: scan, pair, and configure standard/custom OBD-II sensors."""
 
 from __future__ import annotations
 
@@ -20,7 +20,9 @@ from .const import (
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    SENSOR_DEFAULT_INTERVALS,
 )
+from .custom_pid import FormulaError, validate_custom_pid
 from .elm import ElmError, ElmLink
 
 _LOGGER = logging.getLogger(__name__)
@@ -65,7 +67,7 @@ class ObdBluetoothConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             address = user_input.get(CONF_ADDRESS)
             if not address:
-                return await self._scan()  # nothing picked: scan again
+                return await self._scan()
             await self.async_set_unique_id(format_mac(address))
             self._abort_if_unique_id_configured()
             self._address = address
@@ -143,20 +145,166 @@ class ObdBluetoothConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ObdOptionsFlow(OptionsFlow):
+    """Options menu for polling rates and custom PID definitions."""
+
+    def __init__(self) -> None:
+        self._pending_custom_pid: dict[str, Any] | None = None
+        self._editing_id: str | None = None
+        self._test_raw = ""
+        self._test_value = ""
+        self._test_error = ""
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        current = self.config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-        return self.async_show_form(
+        return self.async_show_menu(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_SCAN_INTERVAL, default=current): vol.All(
-                        vol.Coerce(int),
-                        vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL),
-                    )
-                }
-            ),
+            menu_options=["sensor_intervals", "custom_pids"],
+        )
+
+    async def async_step_sensor_intervals(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            options = dict(self.config_entry.options)
+            options[CONF_SCAN_INTERVAL] = user_input[CONF_SCAN_INTERVAL]
+            options["sensor_intervals"] = {
+                key: user_input[f"interval_{key}"]
+                for key in SENSOR_DEFAULT_INTERVALS
+            }
+            return self.async_create_entry(title="", data=options)
+
+        current = self.config_entry.options.get("sensor_intervals", {})
+        schema: dict[Any, Any] = {
+            vol.Required(
+                CONF_SCAN_INTERVAL,
+                default=self.config_entry.options.get(
+                    CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
+                ),
+            ): vol.All(vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL))
+        }
+        for key, default in SENSOR_DEFAULT_INTERVALS.items():
+            schema[vol.Required(
+                f"interval_{key}", default=current.get(key, default)
+            )] = vol.All(vol.Coerce(int), vol.Range(min=1, max=300))
+        return self.async_show_form(step_id="sensor_intervals", data_schema=vol.Schema(schema))
+
+    async def async_step_custom_pids(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        menu = ["custom_pid_add"]
+        if self.config_entry.options.get("custom_pids"):
+            menu.extend(["custom_pid_edit", "custom_pid_remove"])
+        return self.async_show_menu(step_id="custom_pids", menu_options=menu)
+
+    def _pid_schema(self, item: dict[str, Any] | None = None) -> vol.Schema:
+        item = item or {}
+        return vol.Schema({
+            vol.Required("name", default=item.get("name", "")): str,
+            vol.Required("mode", default=item.get("mode", "22")): str,
+            vol.Required("pid", default=item.get("pid", "")): str,
+            vol.Optional("header", default=item.get("header", "")): str,
+            vol.Required("response_bytes", default=item.get("response_bytes", 2)):
+                vol.All(vol.Coerce(int), vol.Range(min=1, max=8)),
+            vol.Required("formula", default=item.get("formula", "A")): str,
+            vol.Optional("unit", default=item.get("unit", "")): str,
+            vol.Required("interval", default=item.get("interval", 5)):
+                vol.All(vol.Coerce(int), vol.Range(min=1, max=300)),
+            vol.Optional("enabled", default=item.get("enabled", True)): bool,
+        })
+
+    async def async_step_custom_pid_add(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            try:
+                self._pending_custom_pid = validate_custom_pid(user_input)
+                existing = self.config_entry.options.get("custom_pids", [])
+                if any(
+                    item["id"] == self._pending_custom_pid["id"]
+                    and item["id"] != self._editing_id
+                    for item in existing
+                ):
+                    raise FormulaError("A custom sensor with this name already exists")
+            except (FormulaError, ValueError, TypeError) as err:
+                return self.async_show_form(
+                    step_id="custom_pid_add",
+                    data_schema=self._pid_schema(user_input),
+                    errors={"base": "invalid_pid"},
+                    description_placeholders={"error": str(err)},
+                )
+
+            self._test_raw = ""
+            self._test_value = ""
+            self._test_error = ""
+            try:
+                raw, value = await self.config_entry.runtime_data.async_test_custom_pid(
+                    self._pending_custom_pid
+                )
+                self._test_raw = raw or "(empty response)"
+                self._test_value = f"{value} {self._pending_custom_pid['unit']}".strip()
+            except Exception as err:  # test failure should not prevent saving a valid definition
+                self._test_error = str(err)
+            return await self.async_step_custom_pid_test()
+
+        existing = next((
+            item for item in self.config_entry.options.get("custom_pids", [])
+            if item["id"] == self._editing_id
+        ), None)
+        return self.async_show_form(
+            step_id="custom_pid_add",
+            data_schema=self._pid_schema(existing),
+        )
+
+    async def async_step_custom_pid_test(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            if user_input.get("save", True) and self._pending_custom_pid is not None:
+                options = dict(self.config_entry.options)
+                items = list(options.get("custom_pids", []))
+                if self._editing_id:
+                    items = [p for p in items if p["id"] != self._editing_id]
+                items.append(self._pending_custom_pid)
+                options["custom_pids"] = items
+                return self.async_create_entry(title="", data=options)
+            return await self.async_step_custom_pids()
+
+        return self.async_show_form(
+            step_id="custom_pid_test",
+            data_schema=vol.Schema({vol.Required("save", default=True): bool}),
+            description_placeholders={
+                "raw": self._test_raw or "-",
+                "value": self._test_value or "-",
+                "error": self._test_error or "PID test succeeded",
+            },
+        )
+
+    async def async_step_custom_pid_edit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        items = self.config_entry.options.get("custom_pids", [])
+        if user_input is not None:
+            self._editing_id = user_input["pid_id"]
+            return await self.async_step_custom_pid_add()
+        choices = {p["id"]: p["name"] for p in items}
+        return self.async_show_form(
+            step_id="custom_pid_edit",
+            data_schema=vol.Schema({vol.Required("pid_id"): vol.In(choices)}),
+        )
+
+    async def async_step_custom_pid_remove(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        options = dict(self.config_entry.options)
+        items = list(options.get("custom_pids", []))
+        if user_input is not None:
+            options["custom_pids"] = [
+                p for p in items if p["id"] != user_input["pid_id"]
+            ]
+            return self.async_create_entry(title="", data=options)
+        choices = {p["id"]: p["name"] for p in items}
+        return self.async_show_form(
+            step_id="custom_pid_remove",
+            data_schema=vol.Schema({vol.Required("pid_id"): vol.In(choices)}),
         )
