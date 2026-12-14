@@ -125,7 +125,7 @@ class ElmLink:
                         if index < 0:
                             continue
                         try:
-                            return bytes.fromhex(compact[index:])
+                            return bytes.fromhex(compact[index + len(response_prefix):])
                         except ValueError:
                             continue
                     if len(frame_hex) < 2 or len(frame_hex) % 2:
