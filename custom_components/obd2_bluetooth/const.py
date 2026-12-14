@@ -17,3 +17,25 @@ BACKOFF_MAX = 300
 
 # How often to retry PID support detection while the ECU isn't answering.
 DETECT_RETRY = 30
+
+# Suggested default cadence by sensor. Users can override every interval.
+SENSOR_DEFAULT_INTERVALS = {
+    "adapter_voltage": 10,
+    "ecu_voltage": 10,
+    "rpm": 1,
+    "speed": 2,
+    "coolant_temp": 5,
+    "oil_temp": 5,
+    "intake_temp": 10,
+    "ambient_temp": 30,
+    "fuel_level": 30,
+    "engine_load": 2,
+    "throttle": 2,
+    "intake_pressure": 5,
+    "baro_pressure": 30,
+    "maf": 2,
+    "fuel_rate": 5,
+    "run_time": 10,
+    "dtc_count": 30,
+    "check_engine": 30,
+}
