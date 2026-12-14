@@ -103,17 +103,62 @@ class ElmLink:
                     await self.command("ATH1")
                     await self.command(f"ATSH{header.upper()}")
                 lines = await self.command(f"{mode}{pid}", timeout)
+                # ELM adapters return ISO-TP single-frame or multi-frame
+                # responses. With headers enabled, each CAN frame is prefixed
+                # by the ECU ID (e.g. 7D0). Reassemble first/consecutive frames
+                # before returning the UDS/OBD payload.
+                frames: list[bytes] = []
+                header_prefix = header.upper()
                 for line in lines:
                     compact = line.replace(" ", "").upper()
-                    # With headers enabled, the ECU CAN ID precedes the response.
-                    index = compact.find(response_prefix)
-                    if index < 0:
+                    if selected_header:
+                        if not compact.startswith(header_prefix):
+                            continue
+                        frame_hex = compact[len(header_prefix):]
+                    else:
+                        index = compact.find(response_prefix)
+                        if index < 0:
+                            continue
+                        try:
+                            return bytes.fromhex(compact[index:])
+                        except ValueError:
+                            continue
+                    if len(frame_hex) < 2 or len(frame_hex) % 2:
                         continue
-                    payload_hex = compact[index + len(response_prefix):]
                     try:
-                        return bytes.fromhex(payload_hex)
+                        frames.append(bytes.fromhex(frame_hex))
                     except ValueError:
                         continue
+
+                # ISO-TP Single Frame (0x0n) or First Frame (0x1n) followed
+                # by Consecutive Frames (0x2n). Ignore unrelated CAN traffic.
+                for frame_index, frame in enumerate(frames):
+                    if not frame:
+                        continue
+                    frame_type = frame[0] >> 4
+                    if frame_type == 0:
+                        length = frame[0] & 0x0F
+                        payload = frame[1:1 + length]
+                        if payload.startswith(bytes.fromhex(response_prefix)):
+                            return payload[len(bytes.fromhex(response_prefix)):]
+                    elif frame_type == 1 and len(frame) >= 2:
+                        total_length = ((frame[0] & 0x0F) << 8) | frame[1]
+                        payload = bytearray(frame[2:])
+                        expected_sequence = 1
+                        for consecutive in frames[frame_index + 1:]:
+                            if not consecutive or consecutive[0] >> 4 != 2:
+                                continue
+                            sequence = consecutive[0] & 0x0F
+                            if sequence != expected_sequence:
+                                break
+                            payload.extend(consecutive[1:])
+                            expected_sequence = (expected_sequence + 1) & 0x0F
+                            if len(payload) >= total_length:
+                                break
+                        payload = payload[:total_length]
+                        prefix = bytes.fromhex(response_prefix)
+                        if len(payload) >= len(prefix) and payload.startswith(prefix):
+                            return bytes(payload[len(prefix):])
                 return None
             finally:
                 if selected_header and not self._closed:
