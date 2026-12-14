@@ -113,7 +113,6 @@ class ElmLink:
                 # by the ECU ID (e.g. 7D0). Reassemble first/consecutive frames
                 # before returning the UDS/OBD payload.
                 frames: list[bytes] = []
-                header_prefix = header.upper()
                 for line in lines:
                     compact = line.replace(" ", "").upper()
                     if selected_header:
@@ -140,6 +139,10 @@ class ElmLink:
                 for frame_index, frame in enumerate(frames):
                     if not frame:
                         continue
+                    # With ATH1, ELM commonly prints the CAN DLC between
+                    # arbitration ID and ISO-TP data (e.g. 7D8 08 10 12 ...).
+                    if len(frame) >= 2 and frame[0] <= 8 and frame[0] == len(frame) - 1:
+                        frame = frame[1:]
                     frame_type = frame[0] >> 4
                     if frame_type == 0:
                         length = frame[0] & 0x0F
