@@ -84,8 +84,8 @@ def validate_custom_pid(item: dict[str, Any]) -> dict[str, Any]:
         raise FormulaError("Only read-only OBD modes 01, 06, 09 and 22 are supported")
     if not re.fullmatch(r"(?:[0-9A-F]{2}|[0-9A-F]{4})", pid):
         raise FormulaError("PID must be two or four hexadecimal characters")
-    if header and not re.fullmatch(r"[0-9A-F]{3}", header):
-        raise FormulaError("CAN header must be three hexadecimal characters, e.g. 7E1")
+    if header and not re.fullmatch(r"(?:[0-9A-F]{3}|[0-9A-F]{8})", header):
+        raise FormulaError("CAN header must be three or eight hexadecimal characters, e.g. 7E1")
     if not 1 <= response_bytes <= 8:
         raise FormulaError("Response byte count must be between 1 and 8")
     if not 1 <= interval <= 300:
