@@ -159,6 +159,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raw = None
             self._scheduled(schedule_key, time.monotonic(), interval)
             if raw is None:
+                for key in keys:
+                    values.pop(key, None)
                 if pid == PROBE_PID:
                     break
                 continue
@@ -182,6 +184,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     values[key] = evaluate_formula(
                         item["formula"], raw[: int(item.get("response_bytes", 1))]
                     )
+                else:
+                    values.pop(key, None)
             except ElmTimeout:
                 _LOGGER.debug("Custom PID %s timed out", item.get("name"))
             except (ValueError, KeyError) as err:
