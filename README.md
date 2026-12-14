@@ -40,6 +40,12 @@ You can also create **custom PID sensors** from the integration's Configure menu
 
 Custom requests support read-only OBD modes 01, 06, 09 and 22. Mode 22 is useful for manufacturer-specific data such as Ford enhanced PIDs. Formula variables A-H refer to response bytes; arithmetic and the abs, round, min and max functions are supported. Examples: `A-40` for a temperature offset, `A*256+B` for a 16-bit value, or `A*10/16` for scaling.
 
+### Ford SYNC 3 GPS (experimental)
+
+For vehicles with a compatible Ford SYNC 3 APIM, enable **SYNC 3 GPS** in the integration's Configure menu. The integration polls Mode 22 DID `8012` using APIM request header `7D0` and exposes GPS latitude, longitude, altitude, speed, heading and fix status. All six values are decoded from one compound response. Polling is disabled by default and should only be enabled on vehicles fitted with compatible SYNC 3 hardware.
+
+This feature is experimental: the DID and field layout are based on community-reported Torque App definitions and have not yet been verified against every APIM firmware or vehicle. Coordinate ranges are validated and invalid packets are discarded. A live capture from the target vehicle is still needed to confirm scaling, signs and field offsets.
+
 ## Requirements
 
 - Home Assistant OS or Supervised on Linux with BlueZ, and a working local Bluetooth adapter. The built-in Raspberry Pi Bluetooth works.
