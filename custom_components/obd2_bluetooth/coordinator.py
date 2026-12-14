@@ -26,6 +26,7 @@ from .const import (
 from .custom_pid import evaluate_formula
 from .elm import ElmError, ElmLink, ElmTimeout
 from .pids import PIDS, PROBE_PID, decode
+from .sync3_gps import decode_sync3_gps
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -165,6 +166,32 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     break
                 continue
             values.update(decode(pid, raw))
+
+        # SYNC 3 APIM GPS data is one compound Mode 22 response.
+        gps_interval = 5
+        gps_key = "sync3_gps"
+        if requests < MAX_REQUESTS_PER_UPDATE and self._due(gps_key, time.monotonic(), gps_interval):
+            requests += 1
+            try:
+                raw_gps = await link.query_custom("22", "8012", "7D0", timeout=8)
+                if raw_gps is not None:
+                    values.update(decode_sync3_gps(raw_gps))
+                else:
+                    for gps_sensor in (
+                        "sync3_gps_altitude", "sync3_gps_latitude",
+                        "sync3_gps_longitude", "sync3_gps_fix",
+                        "sync3_gps_speed", "sync3_gps_heading",
+                    ):
+                        values.pop(gps_sensor, None)
+            except (ElmTimeout, ValueError) as err:
+                _LOGGER.debug("SYNC 3 GPS query failed: %s", err)
+                for gps_sensor in (
+                    "sync3_gps_altitude", "sync3_gps_latitude",
+                    "sync3_gps_longitude", "sync3_gps_fix",
+                    "sync3_gps_speed", "sync3_gps_heading",
+                ):
+                    values.pop(gps_sensor, None)
+            self._scheduled(gps_key, time.monotonic(), gps_interval)
 
         for item in self._entry.options.get("custom_pids", []):
             if requests >= MAX_REQUESTS_PER_UPDATE:
