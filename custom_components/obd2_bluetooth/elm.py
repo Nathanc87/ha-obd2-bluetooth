@@ -97,6 +97,11 @@ class ElmLink:
         pid = pid.upper()
         response_prefix = f"{int(mode, 16) + 0x40:02X}{pid}"
         selected_header = bool(header)
+        # For 11-bit CAN, the ECU response arbitration ID is normally
+        # request ID + 8 (e.g. APIM request 7D0 replies on 7D8).
+        response_header = header.upper()
+        if selected_header and len(response_header) == 3:
+            response_header = f"{(int(response_header, 16) + 8) & 0x7FF:03X}"
         async with self._request_lock:
             try:
                 if selected_header:
@@ -112,9 +117,9 @@ class ElmLink:
                 for line in lines:
                     compact = line.replace(" ", "").upper()
                     if selected_header:
-                        if not compact.startswith(header_prefix):
+                        if not compact.startswith(response_header):
                             continue
-                        frame_hex = compact[len(header_prefix):]
+                        frame_hex = compact[len(response_header):]
                     else:
                         index = compact.find(response_prefix)
                         if index < 0:
