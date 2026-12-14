@@ -35,7 +35,15 @@
         "title": "OBD-II Bluetooth options",
         "menu_options": {
           "sensor_intervals": "Sensor update intervals",
-          "custom_pids": "Custom PID manager"
+          "custom_pids": "Custom PID manager",
+          "sync3_gps": "SYNC 3 GPS"
+        }
+      },
+      "sync3_gps": {
+        "title": "SYNC 3 GPS",
+        "description": "Enable GPS data polling from the Ford SYNC 3 APIM using Mode 22 DID 8012 and CAN header 7D0. This option is only for vehicles fitted with compatible SYNC 3 hardware.",
+        "data": {
+          "enabled": "Enable SYNC 3 GPS sensors"
         }
       },
       "sensor_intervals": {
