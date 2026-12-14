@@ -142,7 +142,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         requests = 0
         order = [PROBE_PID] + sorted(p for p in PIDS if p != PROBE_PID)
         for pid in order:
-            if requests >= MAX_REQUESTS_PER_UPDATE - 1:
+            if requests >= MAX_REQUESTS_PER_UPDATE - (1 if self._entry.options.get("sync3_gps_enabled", False) else 0):
                 break
             if pid not in supported:
                 continue
@@ -167,31 +167,32 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             values.update(decode(pid, raw))
 
-        # SYNC 3 APIM GPS data is one compound Mode 22 response.
-        gps_interval = 5
-        gps_key = "sync3_gps"
-        if requests < MAX_REQUESTS_PER_UPDATE and self._due(gps_key, time.monotonic(), gps_interval):
-            requests += 1
-            try:
-                raw_gps = await link.query_custom("22", "8012", "7D0", timeout=8)
-                if raw_gps is not None:
-                    values.update(decode_sync3_gps(raw_gps))
-                else:
+        if self._entry.options.get("sync3_gps_enabled", False):
+            # SYNC 3 APIM GPS data is one compound Mode 22 response.
+            gps_interval = 5
+            gps_key = "sync3_gps"
+            if requests < MAX_REQUESTS_PER_UPDATE and self._due(gps_key, time.monotonic(), gps_interval):
+                requests += 1
+                try:
+                    raw_gps = await link.query_custom("22", "8012", "7D0", timeout=8)
+                    if raw_gps is not None:
+                        values.update(decode_sync3_gps(raw_gps))
+                    else:
+                        for gps_sensor in (
+                            "sync3_gps_altitude", "sync3_gps_latitude",
+                            "sync3_gps_longitude", "sync3_gps_fix",
+                            "sync3_gps_speed", "sync3_gps_heading",
+                        ):
+                            values.pop(gps_sensor, None)
+                except (ElmTimeout, ValueError) as err:
+                    _LOGGER.debug("SYNC 3 GPS query failed: %s", err)
                     for gps_sensor in (
                         "sync3_gps_altitude", "sync3_gps_latitude",
                         "sync3_gps_longitude", "sync3_gps_fix",
                         "sync3_gps_speed", "sync3_gps_heading",
                     ):
                         values.pop(gps_sensor, None)
-            except (ElmTimeout, ValueError) as err:
-                _LOGGER.debug("SYNC 3 GPS query failed: %s", err)
-                for gps_sensor in (
-                    "sync3_gps_altitude", "sync3_gps_latitude",
-                    "sync3_gps_longitude", "sync3_gps_fix",
-                    "sync3_gps_speed", "sync3_gps_heading",
-                ):
-                    values.pop(gps_sensor, None)
-            self._scheduled(gps_key, time.monotonic(), gps_interval)
+                self._scheduled(gps_key, time.monotonic(), gps_interval)
 
         for item in self._entry.options.get("custom_pids", []):
             if requests >= MAX_REQUESTS_PER_UPDATE:
