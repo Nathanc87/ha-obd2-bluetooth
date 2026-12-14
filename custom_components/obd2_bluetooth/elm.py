@@ -25,6 +25,7 @@ class ElmLink:
         self._loop = asyncio.get_running_loop()
         self._buf = bytearray()
         self._lock = asyncio.Lock()
+        self._request_lock = asyncio.Lock()
         self._closed = False
         self.version: str | None = None  # ATI, e.g. "ELM327 v1.3a"
         self.device: str | None = None  # STI, e.g. "STN1110 v4.x"
@@ -59,27 +60,29 @@ class ElmLink:
 
     async def voltage(self) -> float | None:
         """Adapter-measured voltage on OBD pin 16 (the starter battery)."""
-        for line in await self.command("ATRV"):
-            try:
-                return float(line.upper().rstrip("V"))
-            except ValueError:
-                continue
+        async with self._request_lock:
+            for line in await self.command("ATRV"):
+                try:
+                    return float(line.upper().rstrip("V"))
+                except ValueError:
+                    continue
         return None
 
     async def query_all(self, pid: int, timeout: float = 5.0) -> list[bytes]:
         """Mode 01 request; one payload per ECU that answered (CAN buses
         often have the engine and transmission modules both reply)."""
-        lines = await self.command(f"01{pid:02X}", timeout)
-        prefix = f"41{pid:02X}"
-        out: list[bytes] = []
-        for line in lines:
-            hexstr = line.replace(" ", "")
-            if hexstr.startswith(prefix):
-                try:
-                    out.append(bytes.fromhex(hexstr[4:]))
-                except ValueError:
-                    continue
-        return out
+        async with self._request_lock:
+            lines = await self.command(f"01{pid:02X}", timeout)
+            prefix = f"41{pid:02X}"
+            out: list[bytes] = []
+            for line in lines:
+                hexstr = line.replace(" ", "")
+                if hexstr.startswith(prefix):
+                    try:
+                        out.append(bytes.fromhex(hexstr[4:]))
+                    except ValueError:
+                        continue
+            return out
 
     async def query(self, pid: int, timeout: float = 5.0) -> bytes | None:
         """Mode 01 request; first answer, or None if no ECU answered."""
@@ -94,29 +97,29 @@ class ElmLink:
         pid = pid.upper()
         response_prefix = f"{int(mode, 16) + 0x40:02X}{pid}"
         selected_header = bool(header)
-        try:
-            if selected_header:
-                await self.command("ATH1")
-                await self.command(f"ATSH{header.upper()}")
-            lines = await self.command(f"{mode}{pid}", timeout)
-            for line in lines:
-                compact = line.replace(" ", "").upper()
-                # With headers enabled, the ECU CAN ID precedes the response.
-                index = compact.find(response_prefix)
-                if index < 0:
-                    continue
-                payload_hex = compact[index + len(response_prefix):]
-                try:
-                    return bytes.fromhex(payload_hex)
-                except ValueError:
-                    continue
-            return None
-        finally:
-            if selected_header and not self._closed:
-                # Restore functional CAN addressing and the normal header-free
-                # display used by the standard Mode 01 decoder.
-                await self.command("ATSH7DF")
-                await self.command("ATH0")
+        async with self._request_lock:
+            try:
+                if selected_header:
+                    await self.command("ATH1")
+                    await self.command(f"ATSH{header.upper()}")
+                lines = await self.command(f"{mode}{pid}", timeout)
+                for line in lines:
+                    compact = line.replace(" ", "").upper()
+                    # With headers enabled, the ECU CAN ID precedes the response.
+                    index = compact.find(response_prefix)
+                    if index < 0:
+                        continue
+                    payload_hex = compact[index + len(response_prefix):]
+                    try:
+                        return bytes.fromhex(payload_hex)
+                    except ValueError:
+                        continue
+                return None
+            finally:
+                if selected_header and not self._closed:
+                    # Restore functional CAN addressing and normal display.
+                    await self.command("ATSH7DF")
+                    await self.command("ATH0")
 
     async def supported_pids(self) -> set[int]:
         supported: set[int] = set()
