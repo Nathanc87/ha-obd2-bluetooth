@@ -42,7 +42,25 @@
         "title": "Sensor update intervals",
         "description": "Set a default polling interval and override it for individual sensors. Values are target intervals in seconds; requests are sent sequentially, so actual updates may be slower when many PIDs are enabled.",
         "data": {
-          "scan_interval": "Default interval (seconds)"
+          "scan_interval": "Default interval (seconds)",
+          "interval_adapter_voltage": "Starter battery voltage interval (seconds)",
+          "interval_ecu_voltage": "ECU voltage interval (seconds)",
+          "interval_rpm": "Engine RPM interval (seconds)",
+          "interval_speed": "Vehicle speed interval (seconds)",
+          "interval_coolant_temp": "Coolant temperature interval (seconds)",
+          "interval_oil_temp": "Oil temperature interval (seconds)",
+          "interval_intake_temp": "Intake air temperature interval (seconds)",
+          "interval_ambient_temp": "Ambient temperature interval (seconds)",
+          "interval_fuel_level": "Fuel level interval (seconds)",
+          "interval_engine_load": "Engine load interval (seconds)",
+          "interval_throttle": "Throttle position interval (seconds)",
+          "interval_intake_pressure": "Intake pressure interval (seconds)",
+          "interval_baro_pressure": "Barometric pressure interval (seconds)",
+          "interval_maf": "Mass air flow interval (seconds)",
+          "interval_fuel_rate": "Fuel rate interval (seconds)",
+          "interval_run_time": "Engine run time interval (seconds)",
+          "interval_dtc_count": "Trouble code count interval (seconds)",
+          "interval_check_engine": "Check engine light interval (seconds)"
         }
       },
       "custom_pids": {
