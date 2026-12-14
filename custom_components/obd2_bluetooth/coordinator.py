@@ -142,7 +142,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         requests = 0
         order = [PROBE_PID] + sorted(p for p in PIDS if p != PROBE_PID)
         for pid in order:
-            if requests >= MAX_REQUESTS_PER_UPDATE:
+            if requests >= MAX_REQUESTS_PER_UPDATE - 1:
                 break
             if pid not in supported:
                 continue
