@@ -205,7 +205,7 @@ class ObdOptionsFlow(OptionsFlow):
             vol.Required("pid", default=item.get("pid", "")): str,
             vol.Optional("header", default=item.get("header", "")): str,
             vol.Required("response_bytes", default=item.get("response_bytes", 2)):
-                vol.All(vol.Coerce(int), vol.Range(min=1, max=8)),
+                vol.All(vol.Coerce(int), vol.Range(min=1, max=32)),
             vol.Required("formula", default=item.get("formula", "A")): str,
             vol.Optional("unit", default=item.get("unit", "")): str,
             vol.Required("interval", default=item.get("interval", 5)):
