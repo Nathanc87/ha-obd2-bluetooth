@@ -186,30 +186,20 @@ class ObdOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Allow users to add selected Ford Ranger library PIDs."""
-        existing = {
-            item.get("id") for item in self.config_entry.options.get("custom_pids", [])
-        }
+        enabled = set(self.config_entry.options.get("ford_pids_enabled", []))
         if user_input is not None:
             options = dict(self.config_entry.options)
-            items = list(options.get("custom_pids", []))
-            added = []
-            for library_id, definition in FORD_RANGER_PIDS.items():
-                if user_input.get(library_id) and definition["name"].lower().replace(" ", "_") not in existing:
-                    item = dict(definition)
-                    item["enabled"] = True
-                    validated = validate_custom_pid(item)
-                    items.append(validated)
-                    added.append(definition["name"])
-            options["custom_pids"] = items
-            if not added:
-                return self.async_create_entry(title="", data=options)
-            _LOGGER.info("Added Ford Ranger library sensors: %s", ", ".join(added))
+            selected = [
+                library_id for library_id in FORD_RANGER_PIDS
+                if user_input.get(library_id, False)
+            ]
+            options["ford_pids_enabled"] = selected
+            _LOGGER.info("Enabled Ford Ranger built-in sensors: %s", ", ".join(selected) or "none")
             return self.async_create_entry(title="", data=options)
 
         schema: dict[Any, Any] = {}
-        for library_id, definition in FORD_RANGER_PIDS.items():
-            already_added = definition["name"].lower().replace(" ", "_") in existing
-            schema[vol.Optional(library_id, default=already_added)] = bool
+        for library_id in FORD_RANGER_PIDS:
+            schema[vol.Optional(library_id, default=library_id in enabled)] = bool
         return self.async_show_form(
             step_id="ford_pid_library",
             data_schema=vol.Schema(schema),
