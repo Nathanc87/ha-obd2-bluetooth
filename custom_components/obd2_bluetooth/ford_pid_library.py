@@ -16,12 +16,12 @@ FORD_RANGER_PIDS = {
     },
     "transmission_temp": {
         "name": "Transmission Temperature",
-        "mode": "22", "pid": "1E1C", "header": "7E1",
+        "mode": "22", "pid": "1E1C", "header": "",
         "response_bytes": 2,
         "formula": "((A*256+B)*3/61440-24576)/100",
         "unit": "°C", "interval": 5,
-        "compatibility": "Published for PX Ranger five-cylinder diesel; confirm correct TCM response.",
-        "confidence": "Community-documented for five-cylinder PX Ranger; test before use.",
+        "compatibility": "Functional Mode 22 request follows the Va&Cob ESP32 Ford gauge implementation; confirm response on this vehicle.",
+        "confidence": "Request method demonstrated in a Ford-focused ELM327 project; exact PX3 response and scaling still require live validation.",
     },
     "transmission_gear": {
         "name": "Transmission Gear",
