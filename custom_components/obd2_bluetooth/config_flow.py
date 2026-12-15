@@ -186,7 +186,7 @@ class ObdOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Allow users to add selected Ford Ranger library PIDs."""
-        enabled = set(self.config_entry.options.get("ford_pids_enabled", []))
+        enabled = set(self.config_entry.options.get("ford_pids_enabled", FORD_RANGER_PIDS))
         if user_input is not None:
             options = dict(self.config_entry.options)
             selected = [
