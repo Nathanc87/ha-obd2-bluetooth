@@ -69,7 +69,7 @@ class ElmLink:
 
     async def initialize(self) -> None:
         await self.command("ATZ", timeout=5)
-        for cmd in ("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"):
+        for cmd in ("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0", "ATAT2"):
             await self.command(cmd)
         self.version = " ".join(await self.command("ATI")) or None
         try:
