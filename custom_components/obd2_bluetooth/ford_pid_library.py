@@ -1,7 +1,8 @@
 """Curated Ford Ranger PID library.
 
-Entries are community-documented candidates, not guaranteed for every ECU.
-Users must test each request on their vehicle before relying on its value.
+Definitions marked as Torque App references are transcribed from the user's
+supplied Torque PID reference screenshots. Vehicle-specific responses should
+still be checked against the live ECU.
 """
 
 FORD_RANGER_PIDS = {
@@ -20,31 +21,79 @@ FORD_RANGER_PIDS = {
         "response_bytes": 2,
         "formula": "((A*256)+B)*1/16",
         "unit": "°C", "interval": 5,
-        "compatibility": "Functional Mode 22 request follows the Va&Cob ESP32 Ford gauge implementation; confirm response on this vehicle.",
-        "confidence": "Request method demonstrated in a Ford-focused ELM327 project; exact PX3 response and scaling still require live validation.",
+        "compatibility": "Functional Mode 22 request; previously confirmed working on the user's vehicle.",
+        "confidence": "Live response previously observed on the user's PX3 Ranger.",
     },
     "transmission_gear": {
-        "name": "Transmission Gear",
-        "mode": "22", "pid": "5A7A", "header": "",
+        "name": "Transmission Gear Position",
+        "mode": "22", "pid": "1E12", "header": "7E1",
         "response_bytes": 1, "formula": "A",
         "unit": "", "interval": 2,
-        "compatibility": "Functional Mode 22 request; response must be verified on this vehicle.",
-        "confidence": "Experimental; previous physical request to ECU 7E0 returned request-out-of-range. Functional addressing is being tested.",
+        "compatibility": "Torque App PID reference supplied by the user; ECU header 7E1.",
+        "confidence": "Source definition transcribed; live integration response not yet verified.",
     },
-    "exhaust_gas_temp": {
-        "name": "Exhaust Gas Temperature",
-        "mode": "22", "pid": "229F", "header": "",
+    "battery_soc": {
+        "name": "Battery State of Charge - Estimated",
+        "mode": "22", "pid": "4028", "header": "726",
+        "response_bytes": 1, "formula": "A",
+        "unit": "%", "interval": 10,
+        "compatibility": "Torque App PID reference supplied by the user; ECU header 726.",
+        "confidence": "Source definition transcribed; live integration response not yet verified.",
+    },
+    "alternator_current": {
+        "name": "Alternator Current Output",
+        "mode": "22", "pid": "0551", "header": "7E0",
+        "response_bytes": 2, "formula": "((A*256)+B)/64",
+        "unit": "A", "interval": 5,
+        "compatibility": "Torque App PID reference supplied by the user; ECU header 7E0.",
+        "confidence": "Source definition transcribed; live integration response not yet verified.",
+    },
+    "battery_current": {
+        "name": "Battery Current In / Out",
+        "mode": "22", "pid": "402B", "header": "726",
+        "response_bytes": 1, "formula": "A-127",
+        "unit": "A", "interval": 5,
+        "compatibility": "Torque App PID reference supplied by the user; ECU header 726.",
+        "confidence": "Source definition transcribed; live integration response not yet verified.",
+    },
+    "dpf_soot": {
+        "name": "DPF Soot Blockage - Open Loop",
+        "mode": "22", "pid": "057B", "header": "7E0",
+        "response_bytes": 2, "formula": "A*256+B",
+        "unit": "%", "interval": 10,
+        "compatibility": "Torque App PID reference supplied by the user; ECU header 7E0.",
+        "confidence": "Source definition transcribed; live integration response not yet verified.",
+    },
+    "egt_11": {
+        "name": "EGT 11 - Post Turbo",
+        "mode": "22", "pid": "03F4", "header": "7E0",
         "response_bytes": 1, "formula": "A*5",
         "unit": "°C", "interval": 5,
-        "compatibility": "Functional Mode 22 request; response must be verified on this vehicle.",
-        "confidence": "Experimental; previous physical request to ECU 7E0 returned request-out-of-range. Functional addressing is being tested.",
+        "compatibility": "Torque App PID reference supplied by the user; DPF models, 2.0L and 3.2L; ECU header 7E0.",
+        "confidence": "Source definition transcribed; live integration response not yet verified.",
+    },
+    "egt_12": {
+        "name": "EGT 12 - Pre DPF",
+        "mode": "22", "pid": "03F5", "header": "7E0",
+        "response_bytes": 1, "formula": "A*5",
+        "unit": "°C", "interval": 5,
+        "compatibility": "Torque App PID reference supplied by the user; DPF models, 2.0L and 3.2L; ECU header 7E0.",
+        "confidence": "Source definition transcribed; live integration response not yet verified.",
+    },
+    "egt_13": {
+        "name": "EGT 13 - Post DPF",
+        "mode": "22", "pid": "03F6", "header": "7E0",
+        "response_bytes": 1, "formula": "A*5",
+        "unit": "°C", "interval": 5,
+        "compatibility": "Torque App PID reference supplied by the user; DPF models, 2.0L and 3.2L; ECU header 7E0.",
+        "confidence": "Source definition transcribed; live integration response not yet verified.",
     },
     "turbo_boost": {
         "name": "Turbo Boost Pressure",
-        "mode": "22", "pid": "09DB", "header": "",
+        "mode": "22", "pid": "09DB", "header": "7E0",
         "response_bytes": 1, "formula": "A",
         "unit": "kPa", "interval": 2,
-        "compatibility": "Functional Mode 22 request; response must be verified on this vehicle.",
-        "confidence": "Experimental; previous physical request to ECU 7E0 returned request-out-of-range. Functional addressing is being tested.",
+        "compatibility": "Previously experimental PID; no supporting definition in the supplied Torque screenshots.",
+        "confidence": "Unverified candidate; not part of the supplied confirmed PID reference.",
     },
 }
