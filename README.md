@@ -56,7 +56,7 @@ This feature is experimental: the DID and field layout are based on community-re
 
 ### Ford Ranger PID library (work in progress)
 
-The Configure menu also includes a **Ford Ranger PID library**. The enhanced Mode 22 request/response path is still being debugged; these entries are not currently confirmed to work reliably from Home Assistant, even where the PID definitions have been verified in another scan tool. It provides ready-made custom PID definitions that can be added without manually entering the mode, PID, CAN header, response length, formula and polling interval.
+The Configure menu also includes a **Ford Ranger PID library**. The enhanced Mode 22 request/response path is still being debugged; these entries are not currently confirmed to work reliably from Home Assistant, even where the PID definitions have been verified in another scan tool. The transmission-temperature entry now uses functional addressing (no fixed CAN header), following the request method in [Va&Cob ESP32 Bluetooth OBD2 Gauge](https://github.com/VaAndCob/ESP32-Bluetooth-OBD2-Gauge), which sends `221E1C` directly through an ELM327 adapter. The adapter is also initialised with `ATAT2` adaptive timing, matching that project. Physical addressing remains available for entries that specify an ECU header, including the SYNC 3 APIM GPS request. It provides ready-made custom PID definitions that can be added without manually entering the mode, PID, CAN header, response length, formula and polling interval.
 
 The initial catalogue includes:
 
@@ -68,7 +68,7 @@ The initial catalogue includes:
 | Exhaust gas temperature | Community-reported enhanced PID; experimental. |
 | Turbo boost pressure | Experimental candidate; compatibility and scaling are unconfirmed. |
 
-The PID definitions and formulas are retained as supplied, but the Home Assistant transport/response handling still needs live validation. A missing response may indicate a transport, addressing or parsing issue rather than an unsupported PID. Check readings against a known-good diagnostic tool before relying on them. The library adds definitions to the existing custom PID sensor list; it does not replace manually configured custom PIDs.
+The PID definitions and formulas are retained as supplied, except that transmission temperature now defaults to functional addressing rather than a fixed `7E1` header. This is a transport strategy change, not a PID or formula change. The Home Assistant transport/response handling still needs live validation. A missing response may indicate a transport, addressing or parsing issue rather than an unsupported PID. Check readings against a known-good diagnostic tool before relying on them. The library adds definitions to the existing custom PID sensor list; it does not replace manually configured custom PIDs.
 
 ## Requirements
 
