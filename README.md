@@ -8,6 +8,12 @@ Home Assistant's Bluetooth system (BlueZ) opens the adapter's serial (SPP/RFCOMM
 
 > Unofficial. Not affiliated with or endorsed by OBD Solutions, LLC, ELM Electronics or any adapter maker. OBDLink is a trademark of OBD Solutions, LLC.
 
+## Fork and upstream project
+
+This repository is a fork of [shelhart/ha-obd2-bluetooth](https://github.com/shelhart/ha-obd2-bluetooth), the original OBD-II Bluetooth integration for Home Assistant. The upstream project provides the foundation for this work; this fork extends it with additional functionality and vehicle-specific support.
+
+Please refer to the upstream repository for the original project history and contributions. Changes and additions in this fork are documented below.
+
 ## How this differs
 
 Most other ways to get OBD-II data into Home Assistant need something in between:
