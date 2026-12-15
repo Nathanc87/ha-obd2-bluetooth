@@ -18,7 +18,12 @@ def _strip_can_dlc(frame: bytes) -> bytes:
     (for example, 7E8 08 03 62 F4 0C ...). ATS0 removes spaces but not the
     DLC, so normalize each frame before interpreting its ISO-TP PCI byte.
     """
-    if len(frame) >= 2 and frame[0] <= 8 and frame[0] == len(frame) - 1:
+    if (
+        len(frame) >= 3
+        and frame[0] <= 8
+        and frame[0] == len(frame) - 1
+        and frame[1] >> 4 in (0, 1, 2)
+    ):
         return frame[1:]
     return frame
 
