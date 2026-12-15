@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "OBD-II Bluetooth (ELM327)",
-        "description": "1. Turn the vehicle ignition ON so the adapter wakes up.\n2. If the adapter has a pairing button, press it.\n3. Submit. Home Assistant scans Bluetooth Classic for about 12 seconds."
+        "description": "1. Turn the vehicle ignition ON so the adapter wakes up.\\n2. If the adapter has a pairing button, press it.\\n3. Submit. Home Assistant scans Bluetooth Classic for about 12 seconds."
       },
       "select": {
         "title": "Select the adapter",
@@ -14,7 +14,7 @@
       },
       "pair": {
         "title": "Pair and test",
-        "description": "Make sure the ignition is on (and press the adapter's pairing button if it has one), then submit. Home Assistant will pair, open the serial link, and query the adapter.\n\nLast error: {detail}"
+        "description": "Make sure the ignition is on (and press the adapter's pairing button if it has one), then submit. Home Assistant will pair, open the serial link, and query the adapter.\\n\\nLast error: {detail}"
       }
     },
     "error": {
@@ -42,13 +42,19 @@
       },
       "ford_pid_library": {
         "title": "Ford Ranger PID library",
-        "description": "Select the built-in Ford Ranger sensors to enable. These definitions are maintained by the integration and polled directly; they are not copied into the custom PID list. Compatibility notes: odometer support depends on ECU; transmission temperature uses functional Mode 22 addressing; gear and exhaust temperature are community-reported; turbo boost is experimental. Verify readings against a known-good scan tool.",
+        "description": "Select the built-in Ford Ranger sensors to enable. The Torque App definitions supplied for gear position, battery current, battery state of charge, alternator current, DPF soot blockage and EGT 11/12/13 are transcribed from the supplied reference. Transmission temperature was previously observed working on the user's vehicle. Other entries remain candidates and should be verified against live ECU responses.",
         "data": {
-          "odometer": "Odometer — standard PID, vehicle support unverified",
-          "transmission_temp": "Transmission temperature — five-cylinder PX reference",
-          "transmission_gear": "Transmission gear — community-reported",
-          "exhaust_gas_temp": "Exhaust gas temperature — community-reported",
-          "turbo_boost": "Turbo boost pressure — experimental"
+          "odometer": "Odometer — standard PID, ECU support varies",
+          "transmission_temp": "Transmission temperature — previously observed working",
+          "transmission_gear": "Transmission gear position — Torque App reference",
+          "battery_soc": "Battery state of charge — estimated (Torque App)",
+          "alternator_current": "Alternator current output (Torque App)",
+          "battery_current": "Battery current in / out (Torque App)",
+          "dpf_soot": "DPF soot blockage — open loop (Torque App)",
+          "egt_11": "EGT 11 — post turbo (Torque App)",
+          "egt_12": "EGT 12 — pre DPF (Torque App)",
+          "egt_13": "EGT 13 — post DPF (Torque App)",
+          "turbo_boost": "Turbo boost pressure — unverified candidate"
         }
       },
       "sync3_gps": {
@@ -108,7 +114,7 @@
       },
       "custom_pid_test": {
         "title": "Test custom PID",
-        "description": "Raw response: {raw}\nCalculated value: {value}\nTest result: {error}\n\nA failed test does not prevent saving. The vehicle may need to be running or the ECU may not support this PID.",
+        "description": "Raw response: {raw}\\nCalculated value: {value}\\nTest result: {error}\\n\\nA failed test does not prevent saving. The vehicle may need to be running or the ECU may not support this PID.",
         "data": {
           "save": "Save this custom sensor"
         }
