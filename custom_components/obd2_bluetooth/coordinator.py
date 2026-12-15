@@ -24,6 +24,7 @@ from .const import (
     SENSOR_DEFAULT_INTERVALS,
 )
 from .custom_pid import evaluate_formula
+from .ford_pid_library import FORD_RANGER_PIDS
 from .elm import ElmError, ElmLink, ElmTimeout
 from .pids import PIDS, PROBE_PID, decode
 from .sync3_gps import decode_sync3_gps
@@ -146,10 +147,14 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             item for item in self._entry.options.get("custom_pids", [])
             if item.get("enabled", True)
         ]
-        # Reserve a request slot for each enabled feature that polls outside
-        # the standard Mode 01 loop. Otherwise GPS can consume the entire
-        # request budget and starve every custom PID indefinitely.
-        reserved_requests = int(gps_enabled) + int(bool(custom_items))
+        ford_items = [
+            FORD_RANGER_PIDS[key]
+            for key in self._entry.options.get("ford_pids_enabled", [])
+            if key in FORD_RANGER_PIDS
+        ]
+        # Reserve request capacity for enhanced PIDs and GPS so standard
+        # Mode 01 polling cannot starve these separately scheduled requests.
+        reserved_requests = int(gps_enabled) + int(bool(custom_items or ford_items))
         standard_request_limit = max(1, MAX_REQUESTS_PER_UPDATE - reserved_requests)
         for pid in order:
             if requests >= standard_request_limit:
@@ -203,6 +208,29 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ):
                         values.pop(gps_sensor, None)
                 self._scheduled(gps_key, time.monotonic(), gps_interval)
+
+        for item in ford_items:
+            if requests >= MAX_REQUESTS_PER_UPDATE:
+                break
+            key = f"ford_{next(k for k, v in FORD_RANGER_PIDS.items() if v is item)}"
+            interval = self._interval(key, item.get("interval", DEFAULT_SCAN_INTERVAL))
+            if not self._due(key, time.monotonic(), interval):
+                continue
+            requests += 1
+            try:
+                raw = await link.query_custom(item["mode"], item["pid"], item.get("header", ""))
+                needed = int(item.get("response_bytes", 1))
+                if raw is not None and len(raw) >= needed:
+                    values[key] = evaluate_formula(item["formula"], raw[:needed])
+                else:
+                    values.pop(key, None)
+            except ElmTimeout:
+                values.pop(key, None)
+                _LOGGER.debug("Ford PID %s timed out", item.get("name"))
+            except (ValueError, KeyError) as err:
+                values.pop(key, None)
+                _LOGGER.warning("Ford PID %s failed to decode: %s", item.get("name"), err)
+            self._scheduled(key, time.monotonic(), interval)
 
         for item in custom_items:
             if requests >= MAX_REQUESTS_PER_UPDATE:
