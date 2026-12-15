@@ -12,6 +12,7 @@ from homeassistant.const import (
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
     EntityCategory,
+    UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfLength,
     UnitOfPressure,
@@ -50,6 +51,14 @@ def _kpa(key: str, name: str) -> SensorEntityDescription:
     )
 
 
+def _current(key: str, name: str) -> SensorEntityDescription:
+    return SensorEntityDescription(
+        key=key, name=name, device_class=SensorDeviceClass.CURRENT,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        state_class=M, suggested_display_precision=1,
+    )
+
+
 SENSORS: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
         key="adapter_voltage", name="Starter battery voltage",
@@ -83,10 +92,16 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     ),
     _temp("ford_transmission_temp", "Transmission temperature"),
     SensorEntityDescription(
-        key="ford_transmission_gear", name="Transmission gear",
+        key="ford_transmission_gear", name="Transmission gear position",
         icon="mdi:car-shift-pattern", state_class=M,
     ),
-    _temp("ford_exhaust_gas_temp", "Exhaust gas temperature"),
+    _pct("ford_battery_soc", "Battery state of charge - estimated", "mdi:battery"),
+    _current("ford_alternator_current", "Alternator current output"),
+    _current("ford_battery_current", "Battery current in / out"),
+    _pct("ford_dpf_soot", "DPF soot blockage - open loop", "mdi:air-filter"),
+    _temp("ford_egt_11", "EGT 11 - post turbo"),
+    _temp("ford_egt_12", "EGT 12 - pre DPF"),
+    _temp("ford_egt_13", "EGT 13 - post DPF"),
     SensorEntityDescription(
         key="ford_turbo_boost", name="Turbo boost pressure",
         device_class=SensorDeviceClass.PRESSURE,
