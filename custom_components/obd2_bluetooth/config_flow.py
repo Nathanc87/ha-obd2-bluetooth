@@ -23,6 +23,7 @@ from .const import (
     SENSOR_DEFAULT_INTERVALS,
 )
 from .custom_pid import FormulaError, validate_custom_pid
+from .ford_pid_library import FORD_RANGER_PIDS
 from .elm import ElmError, ElmLink
 
 _LOGGER = logging.getLogger(__name__)
@@ -159,7 +160,7 @@ class ObdOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["sensor_intervals", "custom_pids", "sync3_gps"],
+            menu_options=["sensor_intervals", "custom_pids", "ford_pid_library", "sync3_gps"],
         )
 
     async def async_step_sync3_gps(
@@ -178,6 +179,40 @@ class ObdOptionsFlow(OptionsFlow):
                     default=self.config_entry.options.get("sync3_gps_enabled", False),
                 ): bool
             }),
+        )
+
+
+    async def async_step_ford_pid_library(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Allow users to add selected Ford Ranger library PIDs."""
+        existing = {
+            item.get("id") for item in self.config_entry.options.get("custom_pids", [])
+        }
+        if user_input is not None:
+            options = dict(self.config_entry.options)
+            items = list(options.get("custom_pids", []))
+            added = []
+            for library_id, definition in FORD_RANGER_PIDS.items():
+                if user_input.get(library_id) and definition["name"].lower().replace(" ", "_") not in existing:
+                    item = dict(definition)
+                    item["enabled"] = True
+                    validated = validate_custom_pid(item)
+                    items.append(validated)
+                    added.append(definition["name"])
+            options["custom_pids"] = items
+            if not added:
+                return self.async_create_entry(title="", data=options)
+            _LOGGER.info("Added Ford Ranger library sensors: %s", ", ".join(added))
+            return self.async_create_entry(title="", data=options)
+
+        schema: dict[Any, Any] = {}
+        for library_id, definition in FORD_RANGER_PIDS.items():
+            already_added = definition["name"].lower().replace(" ", "_") in existing
+            schema[vol.Optional(library_id, default=already_added)] = bool
+        return self.async_show_form(
+            step_id="ford_pid_library",
+            data_schema=vol.Schema(schema),
         )
 
     async def async_step_sensor_intervals(
