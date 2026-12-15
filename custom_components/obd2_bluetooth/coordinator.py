@@ -149,7 +149,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ]
         ford_items = [
             FORD_RANGER_PIDS[key]
-            for key in self._entry.options.get("ford_pids_enabled", [])
+            for key in self._entry.options.get("ford_pids_enabled", FORD_RANGER_PIDS)
             if key in FORD_RANGER_PIDS
         ]
         # Reserve request capacity for enhanced PIDs and GPS so standard
