@@ -75,6 +75,22 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     _temp("oil_temp", "Oil temperature"),
     _temp("intake_temp", "Intake air temperature"),
     _temp("ambient_temp", "Ambient temperature"),
+    SensorEntityDescription(
+        key="ford_odometer", name="Odometer",
+        native_unit_of_measurement=UnitOfLength.KILOMETERS, state_class=M,
+        suggested_display_precision=1,
+    ),
+    _temp("ford_transmission_temp", "Transmission temperature"),
+    SensorEntityDescription(
+        key="ford_transmission_gear", name="Transmission gear",
+        icon="mdi:car-shift-pattern", state_class=M,
+    ),
+    _temp("ford_exhaust_gas_temp", "Exhaust gas temperature"),
+    SensorEntityDescription(
+        key="ford_turbo_boost", name="Turbo boost pressure",
+        device_class=SensorDeviceClass.PRESSURE,
+        native_unit_of_measurement=UnitOfPressure.KPA, state_class=M,
+    ),
     _pct("fuel_level", "Fuel level", "mdi:gas-station"),
     _pct("engine_load", "Engine load", "mdi:engine"),
     _pct("throttle", "Throttle position", "mdi:speedometer"),
@@ -135,7 +151,12 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    entities = [ObdSensor(coordinator, d) for d in SENSORS]
+    enabled_ford = entry.options.get("ford_pids_enabled", [])
+    entities = [
+        ObdSensor(coordinator, d) for d in SENSORS
+        if not d.key.startswith("ford_")
+        or d.key.removeprefix("ford_") in enabled_ford
+    ]
     entities.extend(
         ObdCustomSensor(coordinator, item)
         for item in entry.options.get("custom_pids", [])
