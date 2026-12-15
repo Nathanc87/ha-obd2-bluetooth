@@ -6,6 +6,8 @@ Read live engine data from a **Bluetooth Classic ELM327-compatible OBD-II adapte
 
 Home Assistant's Bluetooth system (BlueZ) opens the adapter's serial (SPP/RFCOMM) link and hands it to the integration, so it works on Home Assistant OS, including on a Raspberry Pi.
 
+> **Development status: work in progress.** Standard OBD-II Mode 01 data and the experimental SYNC 3 GPS path have been exercised, but manufacturer-specific enhanced PID support (including the Ford Ranger PID library and custom Mode 22 requests) is still under development and is **not currently confirmed to work reliably end-to-end**. Treat those enhanced sensors as experimental/unavailable until validated against a live vehicle capture. The integration is not yet considered feature-complete.
+
 > Unofficial. Not affiliated with or endorsed by OBD Solutions, LLC, ELM Electronics or any adapter maker. OBDLink is a trademark of OBD Solutions, LLC.
 
 ## Fork and upstream project
@@ -52,9 +54,9 @@ For vehicles with a compatible Ford SYNC 3 APIM, enable **SYNC 3 GPS** in the in
 
 This feature is experimental: the DID and field layout are based on community-reported Torque App definitions and have not yet been verified against every APIM firmware or vehicle. Coordinate ranges are validated and invalid packets are discarded. A live capture from the target vehicle is still needed to confirm scaling, signs and field offsets.
 
-### Ford Ranger PID library (experimental)
+### Ford Ranger PID library (work in progress)
 
-The Configure menu also includes a **Ford Ranger PID library**. It provides ready-made custom PID definitions that can be added without manually entering the mode, PID, CAN header, response length, formula and polling interval.
+The Configure menu also includes a **Ford Ranger PID library**. The enhanced Mode 22 request/response path is still being debugged; these entries are not currently confirmed to work reliably from Home Assistant, even where the PID definitions have been verified in another scan tool. It provides ready-made custom PID definitions that can be added without manually entering the mode, PID, CAN header, response length, formula and polling interval.
 
 The initial catalogue includes:
 
@@ -66,7 +68,7 @@ The initial catalogue includes:
 | Exhaust gas temperature | Community-reported enhanced PID; experimental. |
 | Turbo boost pressure | Experimental candidate; compatibility and scaling are unconfirmed. |
 
-These entries are starting points, not a guarantee that every PX3 3.2 Ranger or ECU firmware supports them. A missing response means the ECU did not provide that PID. Check readings against a known-good diagnostic tool before relying on them. The library adds definitions to the existing custom PID sensor list; it does not replace manually configured custom PIDs.
+The PID definitions and formulas are retained as supplied, but the Home Assistant transport/response handling still needs live validation. A missing response may indicate a transport, addressing or parsing issue rather than an unsupported PID. Check readings against a known-good diagnostic tool before relying on them. The library adds definitions to the existing custom PID sensor list; it does not replace manually configured custom PIDs.
 
 ## Requirements
 
