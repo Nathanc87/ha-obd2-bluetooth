@@ -18,7 +18,7 @@ FORD_RANGER_PIDS = {
         "name": "Transmission Temperature",
         "mode": "22", "pid": "1E1C", "header": "",
         "response_bytes": 2,
-        "formula": "((A*256+B)*3/61440-24576)/100",
+        "formula": "((A*256)+B)*1/16",
         "unit": "°C", "interval": 5,
         "compatibility": "Functional Mode 22 request follows the Va&Cob ESP32 Ford gauge implementation; confirm response on this vehicle.",
         "confidence": "Request method demonstrated in a Ford-focused ELM327 project; exact PX3 response and scaling still require live validation.",
