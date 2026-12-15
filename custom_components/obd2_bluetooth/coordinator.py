@@ -141,8 +141,18 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = time.monotonic()
         requests = 0
         order = [PROBE_PID] + sorted(p for p in PIDS if p != PROBE_PID)
+        gps_enabled = self._entry.options.get("sync3_gps_enabled", False)
+        custom_items = [
+            item for item in self._entry.options.get("custom_pids", [])
+            if item.get("enabled", True)
+        ]
+        # Reserve a request slot for each enabled feature that polls outside
+        # the standard Mode 01 loop. Otherwise GPS can consume the entire
+        # request budget and starve every custom PID indefinitely.
+        reserved_requests = int(gps_enabled) + int(bool(custom_items))
+        standard_request_limit = max(1, MAX_REQUESTS_PER_UPDATE - reserved_requests)
         for pid in order:
-            if requests >= MAX_REQUESTS_PER_UPDATE - (1 if self._entry.options.get("sync3_gps_enabled", False) else 0):
+            if requests >= standard_request_limit:
                 break
             if pid not in supported:
                 continue
@@ -167,7 +177,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             values.update(decode(pid, raw))
 
-        if self._entry.options.get("sync3_gps_enabled", False):
+        if gps_enabled:
             # SYNC 3 APIM GPS data is one compound Mode 22 response.
             gps_interval = 5
             gps_key = "sync3_gps"
@@ -194,11 +204,9 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         values.pop(gps_sensor, None)
                 self._scheduled(gps_key, time.monotonic(), gps_interval)
 
-        for item in self._entry.options.get("custom_pids", []):
+        for item in custom_items:
             if requests >= MAX_REQUESTS_PER_UPDATE:
                 break
-            if not item.get("enabled", True):
-                continue
             key = f"custom_{item['id']}"
             interval = self._interval(key, item.get("interval", DEFAULT_SCAN_INTERVAL))
             if not self._due(key, time.monotonic(), interval):
