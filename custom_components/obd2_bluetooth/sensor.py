@@ -24,6 +24,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ObdConfigEntry
 from .entity import ObdEntity
+from .ford_pid_library import FORD_RANGER_PIDS
 
 M = SensorStateClass.MEASUREMENT
 
@@ -151,7 +152,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    enabled_ford = entry.options.get("ford_pids_enabled", [])
+    enabled_ford = entry.options.get("ford_pids_enabled", list(FORD_RANGER_PIDS))
     entities = [
         ObdSensor(coordinator, d) for d in SENSORS
         if not d.key.startswith("ford_")
