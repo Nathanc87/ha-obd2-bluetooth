@@ -3,9 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 
 from .pids import parse_support_bitmap
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _strip_can_dlc(frame: bytes) -> bytes:
+    """Remove an ELM-rendered CAN DLC byte when it precedes ISO-TP data.
+
+    With headers enabled, some ELM firmware emits the DLC as a separate byte
+    (for example, 7E8 08 03 62 F4 0C ...). ATS0 removes spaces but not the
+    DLC, so normalize each frame before interpreting its ISO-TP PCI byte.
+    """
+    if len(frame) >= 2 and frame[0] <= 8 and frame[0] == len(frame) - 1:
+        return frame[1:]
+    return frame
 
 
 class ElmError(Exception):
@@ -107,48 +122,67 @@ class ElmLink:
                 if selected_header:
                     await self.command("ATH1")
                     await self.command(f"ATSH{header.upper()}")
-                lines = await self.command(f"{mode}{pid}", timeout)
-                # ELM adapters return ISO-TP single-frame or multi-frame
-                # responses. With headers enabled, each CAN frame is prefixed
-                # by the ECU ID (e.g. 7D0). Reassemble first/consecutive frames
-                # before returning the UDS/OBD payload.
+                request = f"{mode}{pid}"
+                lines = await self.command(request, timeout)
+                _LOGGER.debug(
+                    "Custom OBD request: mode=%s pid=%s request_header=%s "
+                    "expected_response_header=%s raw_lines=%s",
+                    mode, pid, header.upper() if selected_header else "functional",
+                    response_header if selected_header else "any", lines,
+                )
                 frames: list[bytes] = []
+                prefix = bytes.fromhex(response_prefix)
                 for line in lines:
                     compact = line.replace(" ", "").upper()
                     if selected_header:
                         if not compact.startswith(response_header):
+                            _LOGGER.debug(
+                                "Ignoring custom OBD response with unexpected "
+                                "header: expected=%s line=%s",
+                                response_header, line,
+                            )
                             continue
                         frame_hex = compact[len(response_header):]
+                        if len(frame_hex) < 2 or len(frame_hex) % 2:
+                            _LOGGER.debug("Ignoring malformed CAN frame: %s", line)
+                            continue
+                        try:
+                            frames.append(_strip_can_dlc(bytes.fromhex(frame_hex)))
+                        except ValueError:
+                            _LOGGER.debug("Ignoring non-hex CAN frame: %s", line)
                     else:
                         index = compact.find(response_prefix)
                         if index < 0:
+                            _LOGGER.debug("No %s payload in custom response: %s", response_prefix, line)
                             continue
                         try:
-                            return bytes.fromhex(compact[index + len(response_prefix):])
+                            payload = bytes.fromhex(compact[index + len(response_prefix):])
                         except ValueError:
+                            _LOGGER.debug("Malformed custom OBD payload: %s", line)
                             continue
-                    if len(frame_hex) < 2 or len(frame_hex) % 2:
-                        continue
-                    try:
-                        frames.append(bytes.fromhex(frame_hex))
-                    except ValueError:
-                        continue
+                        _LOGGER.debug("Custom OBD single-line payload: %s", payload.hex(" "))
+                        return payload
 
-                # ISO-TP Single Frame (0x0n) or First Frame (0x1n) followed
-                # by Consecutive Frames (0x2n). Ignore unrelated CAN traffic.
+                # Frames are normalized individually before ISO-TP assembly.
+                # This is important for consecutive frames too: some ELM
+                # adapters include a DLC byte on every CAN line.
                 for frame_index, frame in enumerate(frames):
                     if not frame:
                         continue
-                    # With ATH1, ELM commonly prints the CAN DLC between
-                    # arbitration ID and ISO-TP data (e.g. 7D8 08 10 12 ...).
-                    if len(frame) >= 2 and frame[0] <= 8 and frame[0] == len(frame) - 1:
-                        frame = frame[1:]
                     frame_type = frame[0] >> 4
                     if frame_type == 0:
                         length = frame[0] & 0x0F
                         payload = frame[1:1 + length]
-                        if payload.startswith(bytes.fromhex(response_prefix)):
-                            return payload[len(bytes.fromhex(response_prefix)):]
+                        if len(payload) != length:
+                            _LOGGER.debug(
+                                "Incomplete ISO-TP single frame: expected=%s got=%s",
+                                length, len(payload),
+                            )
+                            continue
+                        if payload.startswith(prefix):
+                            result = payload[len(prefix):]
+                            _LOGGER.debug("Custom OBD ISO-TP single-frame payload: %s", result.hex(" "))
+                            return result
                     elif frame_type == 1 and len(frame) >= 2:
                         total_length = ((frame[0] & 0x0F) << 8) | frame[1]
                         payload = bytearray(frame[2:])
@@ -158,21 +192,40 @@ class ElmLink:
                                 continue
                             sequence = consecutive[0] & 0x0F
                             if sequence != expected_sequence:
+                                _LOGGER.debug(
+                                    "ISO-TP sequence mismatch: expected=%X received=%X",
+                                    expected_sequence, sequence,
+                                )
                                 break
                             payload.extend(consecutive[1:])
                             expected_sequence = (expected_sequence + 1) & 0x0F
                             if len(payload) >= total_length:
                                 break
-                        payload = payload[:total_length]
-                        prefix = bytes.fromhex(response_prefix)
-                        if len(payload) >= len(prefix) and payload.startswith(prefix):
-                            return bytes(payload[len(prefix):])
+                        if len(payload) < total_length:
+                            _LOGGER.debug(
+                                "Incomplete ISO-TP multi-frame response: expected=%s got=%s frames=%s",
+                                total_length, len(payload),
+                                [part.hex(" ") for part in frames],
+                            )
+                            continue
+                        payload = bytes(payload[:total_length])
+                        if payload.startswith(prefix):
+                            result = payload[len(prefix):]
+                            _LOGGER.debug("Custom OBD ISO-TP multi-frame payload: %s", result.hex(" "))
+                            return result
+                _LOGGER.debug(
+                    "No valid Mode %s PID %s response found; response frames=%s",
+                    mode, pid, [frame.hex(" ") for frame in frames],
+                )
                 return None
             finally:
                 if selected_header and not self._closed:
                     # Restore functional CAN addressing and normal display.
-                    await self.command("ATSH7DF")
-                    await self.command("ATH0")
+                    try:
+                        await self.command("ATSH7DF")
+                        await self.command("ATH0")
+                    except ElmError as err:
+                        _LOGGER.debug("Could not restore ELM header/display settings: %s", err)
 
     async def supported_pids(self) -> set[int]:
         supported: set[int] = set()
