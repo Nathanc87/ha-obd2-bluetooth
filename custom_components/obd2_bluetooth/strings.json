@@ -42,7 +42,7 @@
       },
       "ford_pid_library": {
         "title": "Ford Ranger PID library",
-        "description": "Select the Ford Ranger sensors to add. Compatibility notes: odometer is a standard OBD-II PID but must be supported by the ECU; transmission temperature is documented for five-cylinder PX Rangers; gear and exhaust temperature are community-reported; turbo boost is experimental. Test readings against known values before relying on them. Adding a library sensor does not remove existing custom PIDs.",
+        "description": "Select the built-in Ford Ranger sensors to enable. These definitions are maintained by the integration and polled directly; they are not copied into the custom PID list. Compatibility notes: odometer support depends on ECU; transmission temperature uses functional Mode 22 addressing; gear and exhaust temperature are community-reported; turbo boost is experimental. Verify readings against a known-good scan tool.",
         "data": {
           "odometer": "Odometer — standard PID, vehicle support unverified",
           "transmission_temp": "Transmission temperature — five-cylinder PX reference",
