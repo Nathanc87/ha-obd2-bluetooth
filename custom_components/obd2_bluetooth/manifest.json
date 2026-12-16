@@ -1,7 +1,7 @@
 {
   "domain": "obd2_bluetooth",
   "name": "OBD-II Bluetooth (ELM327)",
-  "codeowners": ["@shelhart"],
+  "codeowners": ["@Nathanc87"],
   "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/Nathanc87/ha-obd2-bluetooth",
