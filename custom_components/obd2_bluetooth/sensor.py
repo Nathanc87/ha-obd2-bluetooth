@@ -4,7 +4,7 @@ from __future__ import annotations
 from homeassistant.components.sensor import (
     SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass,
 )
-from homeassistant.const import UnitOfElectricPotential, UnitOfLength, UnitOfTemperature
+from homeassistant.const import UnitOfElectricPotential, UnitOfLength, UnitOfTime, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
@@ -55,7 +55,10 @@ DESCRIPTIONS = {
 async def async_setup_entry(hass: HomeAssistant, entry: ObdConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     enabled = set(entry.options.get("enabled_sensors", DEFAULT_ENABLED))
     enabled.update({"adapter_voltage", "engine_rpm"})
-    async_add_entities([ObdSensor(entry.runtime_data, DESCRIPTIONS[key]) for key in DESCRIPTIONS if key in enabled])
+    async_add_entities(
+        [ObdSensor(entry.runtime_data, DESCRIPTIONS[key]) for key in DESCRIPTIONS if key in enabled]
+        + [ReconnectInSensor(entry.runtime_data)]
+    )
 
 
 class ObdSensor(RestoreEntity, ObdEntity, SensorEntity):
@@ -89,3 +92,28 @@ class ObdSensor(RestoreEntity, ObdEntity, SensorEntity):
         if self._key == "ford_odometer":
             return self._value is not None or self._restored_value is not None
         return super().available
+
+
+class ReconnectInSensor(ObdEntity, SensorEntity):
+    """Seconds until the next Bluetooth reconnect attempt."""
+
+    _attr_name = "Reconnect in"
+    _attr_icon = "mdi:timer-refresh"
+    _attr_entity_category = "diagnostic"
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "reconnect_in")
+
+    @property
+    def native_value(self):
+        data = self.coordinator.data or {}
+        if data.get("connected"):
+            return 0
+        return data.get("retry_in", 0)
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success
+}
