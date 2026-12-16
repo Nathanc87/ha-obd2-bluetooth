@@ -11,7 +11,7 @@ from homeassistant.const import CONF_ADDRESS
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .bluez import BluezClient, BluezError
-from .const import DOMAIN
+from .const import DOMAIN, SENSOR_DEFAULT_INTERVALS
 from .custom_pid import evaluate_formula
 from .elm import ElmError, ElmLink, ElmTimeout
 from .ford_pid_library import FORD_RANGER_PIDS
@@ -73,6 +73,10 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             *GPS_KEYS,
         ]))
         self.enabled_sensors.update({"engine_rpm", "adapter_voltage"})
+        self.poll_intervals = {
+            **SENSOR_DEFAULT_INTERVALS,
+            **entry.options.get("poll_intervals", {}),
+        }
         self._bluez = bluez
         self._link: ElmLink | None = None
         self._next_attempt = 0.0
@@ -151,9 +155,16 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     await link.command("AT", timeout=2)
                     _LOGGER.debug("No RPM response from ECU; ELM adapter remains responsive")
                 self._process_rpm(rpm)
-                self._schedule("engine_rpm", ENGINE_ON_RPM_INTERVAL if self._engine_running else ENGINE_OFF_RPM_INTERVAL)
+                rpm_interval = self.poll_intervals.get(
+                    "engine_rpm_on" if self._engine_running else "engine_rpm_off",
+                    ENGINE_ON_RPM_INTERVAL if self._engine_running else ENGINE_OFF_RPM_INTERVAL,
+                )
+                self._schedule("engine_rpm", rpm_interval)
 
-            voltage_interval = VOLTAGE_ON_INTERVAL if self._engine_running else VOLTAGE_OFF_INTERVAL
+            voltage_interval = self.poll_intervals.get(
+                "adapter_voltage_on" if self._engine_running else "adapter_voltage_off",
+                VOLTAGE_ON_INTERVAL if self._engine_running else VOLTAGE_OFF_INTERVAL,
+            )
             if self._due("adapter_voltage", time.monotonic()):
                 voltage = await link.voltage()
                 if voltage is not None:
@@ -195,11 +206,10 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         _LOGGER.debug("No response for selected PID %s; will retry at next interval", key)
                     except (ValueError, IndexError) as err:
                         _LOGGER.debug("Could not decode selected PID %s: %s", key, err)
-                    interval = (
-                        STANDARD_INTERVALS.get(key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5))
+                    interval = self.poll_intervals.get(
+                        "sync3_gps" if key in GPS_KEYS else key,
+                        STANDARD_INTERVALS.get(key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5)),
                     )
-                    if key in GPS_KEYS:
-                        interval = 5
                     self._schedule(key, interval)
 
             return {"connected": True, "engine_running": self._engine_running,
