@@ -2,9 +2,17 @@
 
 A Home Assistant integration for Bluetooth Classic (SPP/RFCOMM) ELM327-compatible OBD-II adapters, developed for reliable vehicle telemetry with a focus on Ford Ranger support.
 
-This project prioritises dependable connection handling and a deliberately small core sensor set before expanding vehicle-specific coverage.
+The integration provides a selectable sensor library. Choose which standard OBD-II, Ford-enhanced and SYNC 3 GPS readings to create and poll from the integration's Configure options.
 
-## Initial sensor set
+## Selectable sensors
+
+Open **Settings → Devices & services → Ranger OBD-II → Configure** to select the sensors you want. Engine RPM and adapter voltage remain enabled because they support engine-state detection and connection monitoring. Other sensors are created and polled only when selected. Requests are sequential and limited to two selected readings per coordinator cycle to avoid flooding the adapter or vehicle bus.
+
+The library includes standard Mode 01 readings (fuel level, fuel rate, speed, coolant and oil temperatures, intake temperature, engine load, throttle, airflow, pressure, ECU voltage and engine runtime), Ford-enhanced readings (transmission temperature and gear, battery/alternator data, DPF soot and EGTs), and the compound SYNC 3 APIM GPS reading.
+
+The SYNC 3 GPS values use Mode 22 DID `8012` through APIM header `7D0`. One response supplies latitude, longitude, altitude, speed, heading and fix status. The GPS fields are decoded together from a single request.
+
+## Core readings
 
 | Entity | Source | Notes |
 |---|---|---|
@@ -61,7 +69,7 @@ logger:
 
 ## Ford Ranger PID support
 
-The integration includes a curated Ford Ranger PID library. Each entry records its request mode, PID/DID, ECU header, decoding formula, unit, polling interval, and confidence level. Vehicle-specific definitions should be validated against live ECU responses before being relied upon.
+The integration includes a curated Ford Ranger PID library. Each entry records its request mode, PID/DID, ECU header, decoding formula, unit, polling interval, and confidence level. The odometer, SYNC 3 GPS and transmission-temperature requests have previously been observed working on the user's 2021 PX3 Ranger. Other Ford-specific definitions are reference-derived or experimental and must be validated against live ECU responses before being relied upon. Unsupported PIDs remain selectable for testing but will simply have no value when the vehicle does not respond.
 
 ## Project status
 
