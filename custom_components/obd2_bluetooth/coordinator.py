@@ -17,7 +17,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .bluez import BluezClient, BluezError
 from .const import BACKOFF_MAX, BACKOFF_MIN, DOMAIN
-from .elm import ElmError, ElmLink
+from .elm import ElmError, ElmLink, ElmTimeout
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -124,8 +124,18 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 else ENGINE_OFF_RPM_INTERVAL
             )
             if self._due("rpm", now):
-                raw_rpm = await link.query(0x0C, timeout=5)
                 rpm = None
+                try:
+                    raw_rpm = await link.query(0x0C, timeout=5)
+                except ElmTimeout:
+                    # With the engine off, the ECU may not answer at all.
+                    # Check the adapter itself before deciding the SPP link
+                    # has failed; an ELM response keeps the session alive.
+                    await link.command("AT", timeout=2)
+                    raw_rpm = None
+                    _LOGGER.debug(
+                        "No RPM response from ECU; ELM adapter is still responsive"
+                    )
                 if raw_rpm is not None and len(raw_rpm) >= 2:
                     rpm = ((raw_rpm[0] * 256) + raw_rpm[1]) / 4
                     values["engine_rpm"] = rpm
