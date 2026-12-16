@@ -3,6 +3,7 @@
 DOMAIN = "obd2_bluetooth"
 
 CONF_IDENTITY = "identity"
+CONF_ENGINE_RUNNING_ENTITY = "engine_running_entity"
 
 DEFAULT_SCAN_INTERVAL = 5  # seconds between polls while connected
 MIN_SCAN_INTERVAL = 2
