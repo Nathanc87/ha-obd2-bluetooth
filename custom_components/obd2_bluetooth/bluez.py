@@ -274,21 +274,48 @@ class BluezClient:
         )
 
     async def connect_spp(self, address, timeout=20):
-        """Open the SPP link; returns an fd the caller owns."""
+        """Open the SPP link; returns an fd the caller owns.
+
+        BlueZ can retain a stale RFCOMM profile after Home Assistant has lost
+        its file descriptor. If ConnectProfile reports InProgress /
+        br-connection-busy, clear that profile and make one clean retry.
+        """
         path = device_path(await self.adapter_path(), address)
-        fut = self._profile.expect(path)
-        try:
-            await self._call(path, "org.bluez.Device1", "ConnectProfile", "s",
-                             [SPP_UUID], timeout=timeout)
-            return await asyncio.wait_for(fut, 5)
-        except asyncio.TimeoutError as err:
-            # ConnectProfile "succeeded" without handing us a socket: BlueZ
-            # still has a stale SPP link up. Tear it down so the retry works.
-            await self.disconnect_spp(address)
-            raise BluezError("stale SPP link; disconnected it, will retry") from err
-        finally:
-            if not fut.done():
-                fut.cancel()
+
+        for attempt in range(2):
+            fut = self._profile.expect(path)
+            try:
+                await self._call(path, "org.bluez.Device1", "ConnectProfile", "s",
+                                 [SPP_UUID], timeout=timeout)
+                return await asyncio.wait_for(fut, 5)
+            except BluezError as err:
+                detail = str(err)
+                is_busy = (
+                    "org.bluez.Error.InProgress" in detail
+                    or "br-connection-busy" in detail
+                )
+                if not is_busy or attempt == 1:
+                    raise
+
+                _LOGGER.warning(
+                    "BlueZ reports the OBD SPP connection is busy; "
+                    "clearing the stale profile and retrying"
+                )
+                await self.disconnect_spp(address)
+                await asyncio.sleep(1)
+            except asyncio.TimeoutError as err:
+                # ConnectProfile "succeeded" without handing us a socket:
+                # BlueZ still has a stale SPP link up. Tear it down so the
+                # next coordinator reconnect can start cleanly.
+                await self.disconnect_spp(address)
+                raise BluezError(
+                    "stale SPP link; disconnected it, will retry"
+                ) from err
+            finally:
+                if not fut.done():
+                    fut.cancel()
+
+        raise BluezError("Unable to establish SPP connection after stale-link recovery")
 
     async def disconnect_spp(self, address):
         """Tell BlueZ to drop the SPP link (closing our fd alone doesn't)."""
