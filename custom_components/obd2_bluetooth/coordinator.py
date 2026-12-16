@@ -226,10 +226,11 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 needed = int(item.get("response_bytes", 1))
                 if raw is not None and len(raw) >= needed:
                     values[key] = evaluate_formula(item["formula"], raw[:needed])
-                else:
+                elif key != "ford_odometer":
                     values.pop(key, None)
             except ElmTimeout:
-                values.pop(key, None)
+                if key != "ford_odometer":
+                    values.pop(key, None)
                 _LOGGER.debug("Ford PID %s timed out", item.get("name"))
             except (ValueError, KeyError) as err:
                 values.pop(key, None)
