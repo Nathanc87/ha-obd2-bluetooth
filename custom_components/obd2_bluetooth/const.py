@@ -21,6 +21,11 @@ DETECT_RETRY = 30
 
 # Suggested default cadence by sensor. Users can override every interval.
 SENSOR_DEFAULT_INTERVALS = {
+    "adapter_voltage_off": 30,
+    "adapter_voltage_on": 10,
+    "engine_rpm_off": 2,
+    "engine_rpm_on": 1,
+    "sync3_gps": 5,
     "adapter_voltage": 10,
     "ecu_voltage": 10,
     "rpm": 1,
