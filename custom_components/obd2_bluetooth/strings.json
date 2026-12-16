@@ -3,145 +3,27 @@
     "step": {
       "user": {
         "title": "OBD-II Bluetooth (ELM327)",
-        "description": "1. Turn the vehicle ignition ON so the adapter wakes up.\\n2. If the adapter has a pairing button, press it.\\n3. Submit. Home Assistant scans Bluetooth Classic for about 12 seconds."
+        "description": "Turn the vehicle ignition on, then submit to scan for Bluetooth Classic OBD adapters."
       },
       "select": {
         "title": "Select the adapter",
-        "description": "Pick your OBD adapter. Already-paired adapters are listed too. To scan again, submit with nothing selected.",
-        "data": {
-          "address": "Adapter"
-        }
+        "description": "Choose your OBD adapter. Submit without a selection to scan again.",
+        "data": {"address": "Adapter"}
       },
       "pair": {
         "title": "Pair and test",
-        "description": "Make sure the ignition is on (and press the adapter's pairing button if it has one), then submit. Home Assistant will pair, open the serial link, and query the adapter.\\n\\nLast error: {detail}"
+        "description": "Submit to pair with the adapter and verify that it responds to ELM327 commands. Adapter: {address}\nLast error: {detail}"
       }
     },
     "error": {
-      "none_found": "No Classic Bluetooth devices found. Make sure the ignition is on and the adapter is in pairing mode, then submit to scan again.",
-      "pair_failed": "Pairing failed. Put the adapter in pairing mode and try again.",
-      "connect_failed": "Paired, but the serial (SPP) link didn't open. Make sure the adapter is awake and try again.",
-      "rfcomm_missing": "This system's Bluetooth stack can't open serial (RFCOMM) links, so a direct connection isn't possible on this install.",
-      "no_response": "The link opened but the adapter didn't answer AT commands."
+      "none_found": "No Bluetooth Classic OBD adapters found. Check ignition and adapter power, then scan again.",
+      "pair_failed": "Pairing failed. Check that the adapter is awake and try again.",
+      "connect_failed": "The adapter paired, but its Bluetooth serial connection could not be opened.",
+      "no_response": "Bluetooth connected, but the adapter did not respond to ELM327 commands."
     },
     "abort": {
-      "already_configured": "This adapter is already set up.",
-      "bluez_unavailable": "Couldn't use Bluetooth over D-Bus: {error}"
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "OBD-II Bluetooth options",
-        "menu_options": {
-          "sensor_intervals": "Sensor update intervals",
-          "custom_pids": "Custom PID manager",
-          "sync3_gps": "SYNC 3 GPS",
-          "ford_pid_library": "Ford Ranger PID library",
-          "engine_running": "Engine running detection"
-        }
-      },
-      "ford_pid_library": {
-        "title": "Ford Ranger PID library",
-        "description": "Select the built-in Ford Ranger sensors to enable. The odometer uses Ford Mode 22 DID DD01 on ECU header 7E0 and has been confirmed working on a 2021 PX3 Ranger. Oil temperature is available separately through standard Mode 01 PID 5C when supported by the ECU. Torque App definitions supplied by the user are transcribed for gear, battery current, battery state of charge, alternator current, DPF soot blockage and EGT 11/12/13. Other entries, including turbo boost, should be verified against live ECU responses.",
-        "data": {
-          "odometer": "Odometer — Ford Mode 22 DD01 (confirmed on 2021 PX3)",
-          "transmission_temp": "Transmission temperature — previously observed working",
-          "transmission_gear": "Transmission gear position — Torque App reference",
-          "battery_soc": "Battery state of charge — estimated (Torque App)",
-          "alternator_current": "Alternator current output (Torque App)",
-          "battery_current": "Battery current in / out (Torque App)",
-          "dpf_soot": "DPF soot blockage — open loop (Torque App)",
-          "egt_11": "EGT 11 — post turbo (Torque App)",
-          "egt_12": "EGT 12 — pre DPF (Torque App)",
-          "egt_13": "EGT 13 — post DPF (Torque App)",
-          "turbo_boost": "Turbo boost pressure — unverified candidate"
-        }
-      },
-      "sync3_gps": {
-        "title": "SYNC 3 GPS",
-        "description": "Enable GPS data polling from the Ford SYNC 3 APIM using Mode 22 DID 8012 and CAN header 7D0. This option is only for vehicles fitted with compatible SYNC 3 hardware.",
-        "data": {
-          "enabled": "Enable SYNC 3 GPS sensors"
-        }
-      },
-      "sensor_intervals": {
-        "title": "Sensor update intervals",
-        "description": "Set individual target polling intervals in seconds. Requests are sent sequentially, so actual updates may be slower when many PIDs are enabled.",
-        "data": {
-          "scan_interval": "Fallback interval (seconds)",
-          "interval_adapter_voltage": "Starter battery voltage interval (seconds)",
-          "interval_ecu_voltage": "ECU voltage interval (seconds)",
-          "interval_rpm": "Engine RPM interval (seconds)",
-          "interval_speed": "Vehicle speed interval (seconds)",
-          "interval_coolant_temp": "Coolant temperature interval (seconds)",
-          "interval_oil_temp": "Oil temperature interval (seconds)",
-          "interval_intake_temp": "Intake air temperature interval (seconds)",
-          "interval_ambient_temp": "Ambient temperature interval (seconds)",
-          "interval_fuel_level": "Fuel level interval (seconds)",
-          "interval_engine_load": "Engine load interval (seconds)",
-          "interval_throttle": "Throttle position interval (seconds)",
-          "interval_intake_pressure": "Intake pressure interval (seconds)",
-          "interval_baro_pressure": "Barometric pressure interval (seconds)",
-          "interval_maf": "Mass air flow interval (seconds)",
-          "interval_fuel_rate": "Fuel rate interval (seconds)",
-          "interval_run_time": "Engine run time interval (seconds)",
-          "interval_dtc_count": "Trouble code count interval (seconds)",
-          "interval_check_engine": "Check engine light interval (seconds)"
-        }
-      },
-      "custom_pids": {
-        "title": "Custom PID manager",
-        "menu_options": {
-          "custom_pid_add": "Add a custom PID",
-          "custom_pid_edit": "Edit a custom PID",
-          "custom_pid_remove": "Remove a custom PID"
-        }
-      },
-      "custom_pid_add": {
-        "title": "Add or edit custom PID",
-        "description": "Configure a read-only OBD request. Mode 22 is commonly used for manufacturer-specific Ford data. Formula variables A-H represent response bytes in order.",
-        "data": {
-          "name": "Sensor name",
-          "mode": "OBD mode (hex)",
-          "pid": "PID (hex)",
-          "header": "ECU CAN header (optional, e.g. 7E1)",
-          "response_bytes": "Number of response bytes to read (1–32)",
-          "formula": "Formula (e.g. A*10/16)",
-          "unit": "Unit of measurement",
-          "interval": "Update interval (seconds)",
-          "enabled": "Enable this custom sensor"
-        }
-      },
-      "custom_pid_test": {
-        "title": "Test custom PID",
-        "description": "Raw response: {raw}\\nCalculated value: {value}\\nTest result: {error}\\n\\nA failed test does not prevent saving. The vehicle may need to be running or the ECU may not support this PID.",
-        "data": {
-          "save": "Save this custom sensor"
-        }
-      },
-      "custom_pid_edit": {
-        "title": "Select custom PID to edit",
-        "data": {
-          "pid_id": "Custom sensor"
-        }
-      },
-      "custom_pid_remove": {
-        "title": "Remove custom PID",
-        "data": {
-          "pid_id": "Custom sensor"
-        }
-      },
-      "engine_running": {
-        "title": "Engine running detection",
-        "description": "Optionally select a binary sensor that indicates when the engine is running. OBD polling and adapter connection attempts are suspended unless the sensor is on. If the sensor is unavailable or missing, polling is suspended. Leave unselected to keep polling enabled.",
-        "data": {
-          "engine_running_entity": "Engine running binary sensor"
-        }
-      }
-    },
-    "error": {
-      "invalid_pid": "Invalid custom PID definition. Check the mode, PID, formula and sensor name."
+      "already_configured": "This adapter is already configured.",
+      "bluez_unavailable": "Bluetooth is unavailable: {error}"
     }
   }
 }
