@@ -1,7 +1,9 @@
 {
   "domain": "obd2_bluetooth",
   "name": "Ranger OBD-II Bluetooth (ELM327)",
-  "codeowners": ["@Nathanc87"],
+  "codeowners": [
+    "@Nathanc87"
+  ],
   "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/Nathanc87/ranger-obd2-bluetooth",
@@ -9,5 +11,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/Nathanc87/ranger-obd2-bluetooth/issues",
   "requirements": [],
-  "version": "0.7.0"
+  "version": "0.8.0"
 }
