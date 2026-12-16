@@ -42,13 +42,13 @@
       },
       "ford_pid_library": {
         "title": "Ford Ranger PID library",
-        "description": "Select the built-in Ford Ranger sensors to enable. These definitions are maintained by the integration and polled directly; they are not copied into the custom PID list. Compatibility notes: odometer support depends on ECU; transmission temperature uses functional Mode 22 addressing; gear and exhaust temperature are community-reported; turbo boost is experimental. Verify readings against a known-good scan tool.",
+        "description": "Select the built-in Ford Ranger sensors to enable. The odometer uses Ford Mode 22 DID DD01 on ECU header 7E0 and has been confirmed working on a 2021 PX3 Ranger. Oil temperature is available separately through standard Mode 01 PID 5C when supported by the ECU. Torque App definitions supplied by the user are transcribed for gear, battery current, battery state of charge, alternator current, DPF soot blockage and EGT 11/12/13. Other entries, including turbo boost, should be verified against live ECU responses.",
         "data": {
-          "odometer": "Odometer — standard PID, vehicle support unverified",
+          "odometer": "Odometer — Ford Mode 22 DD01 (confirmed on 2021 PX3)",
           "transmission_temp": "Transmission temperature — five-cylinder PX reference",
           "transmission_gear": "Transmission gear — community-reported",
           "exhaust_gas_temp": "Exhaust gas temperature — community-reported",
-          "turbo_boost": "Turbo boost pressure — experimental"
+          "turbo_boost": "Turbo boost pressure — unverified candidate"
         }
       },
       "sync3_gps": {
