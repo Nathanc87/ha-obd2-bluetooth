@@ -9,7 +9,8 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, CONF_SCAN_INTERVAL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .bluez import BluezClient, BluezError
@@ -83,6 +84,16 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._next_detect = 0.0
         self._backoff = BACKOFF_MIN
         self._next_poll: dict[str, float] = {}
+        self._engine_entity = entry.options.get(CONF_ENGINE_RUNNING_ENTITY)
+        self._unsub_engine_listener = (
+            async_track_state_change_event(
+                hass, self._engine_entity, self._async_engine_state_changed
+            )
+            if self._engine_entity
+            else None
+        )
+        if self._engine_entity and not self._engine_running():
+            self.update_interval = None
         bluez.profile.on_disconnect_request = lambda _dev: self._close_fd()
 
     def _interval(self, key: str, fallback: int | None = None) -> int:
@@ -109,6 +120,14 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return True
         state = self.hass.states.get(entity_id)
         return state is not None and state.state == "on"
+
+    def _async_engine_state_changed(self, event: Event[EventStateChangedData]) -> None:
+        """Pause periodic coordinator updates while the engine gate is off."""
+        if self._engine_running():
+            self.update_interval = timedelta(seconds=1)
+            self.hass.async_create_task(self.async_request_refresh())
+        else:
+            self.update_interval = None
 
     async def _async_update_data(self) -> dict[str, Any]:
         # Fail closed when a configured gate is off, missing, or unavailable.
@@ -337,5 +356,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self._bluez.disconnect_spp(self.address)
 
     async def async_close(self) -> None:
+        if self._unsub_engine_listener is not None:
+            self._unsub_engine_listener()
+            self._unsub_engine_listener = None
         await self._drop_link()
         await self._bluez.stop()
