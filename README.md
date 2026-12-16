@@ -1,36 +1,36 @@
-# OBD-II Bluetooth for Home Assistant
+# Ranger OBD-II Bluetooth for Home Assistant
 
-An independent Home Assistant integration for Bluetooth Classic (SPP/RFCOMM) ELM327-compatible OBD-II adapters.
+A Home Assistant integration for Bluetooth Classic (SPP/RFCOMM) ELM327-compatible OBD-II adapters, developed for reliable vehicle telemetry with a focus on Ford Ranger support.
 
-This project is being developed around reliable, low-volume vehicle telemetry. It is not intended to expose every available OBD parameter by default.
+This project prioritises dependable connection handling and a deliberately small core sensor set before expanding vehicle-specific coverage.
 
 ## Initial sensor set
 
 | Entity | Source | Notes |
 |---|---|---|
 | OBD voltage | ELM327 `ATRV` | Adapter-reported vehicle supply voltage. |
-| Engine RPM | Standard Mode 01 PID `0C` | Used as the primary ECU and engine-running reference. |
+| Engine RPM | Standard Mode 01 PID `0C` | Primary ECU response and engine-running reference. |
 | Odometer | Ford Mode 22 DID `DD01`, request header `7E0` | Three-byte kilometre value, confirmed on a 2021 PX3 Ford Ranger. |
 | Fuel rate | Standard Mode 01 PID `5E` | Two-byte value scaled at 0.05 L/h per bit. Requires ECU support. |
 
 ## Engine-aware polling
 
-- Keep the Bluetooth SPP session open while the adapter remains powered, including when the vehicle engine is off.
+- Keep the Bluetooth SPP session open while the adapter remains powered, including when the engine is off.
 - Poll RPM every two seconds while parked to detect engine startup.
 - Require consecutive valid RPM readings above 400 RPM before declaring the engine running.
-- Once running, poll RPM every second and enable the odometer and fuel-rate polling schedules.
+- Once running, poll RPM every second and enable odometer and fuel-rate polling.
 - When stopped RPM readings are confirmed, suspend trip-statistic polling and return to low-frequency engine detection.
 - A missing ECU response while parked is not by itself treated as a Bluetooth disconnection.
 
-The integration exposes separate diagnostic binary sensors for **Adapter connected** and **Engine running** so Bluetooth state and vehicle state can be distinguished.
+Separate binary sensors report **Adapter connected** and **Engine running**, allowing Bluetooth state and vehicle state to be distinguished.
 
 ## Communication recovery
 
 - Bluetooth Classic connection through BlueZ D-Bus and the SPP profile.
 - Sequential ELM commands; no concurrent requests on the serial session.
-- A BlueZ remote-disconnect notification or a transport/ELM timeout invalidates the current session.
+- Remote-disconnect notifications and transport failures invalidate the current session.
 - On link failure, the integration closes the RFCOMM descriptor, asks BlueZ to disconnect the SPP profile, and reconnects using exponential backoff.
-- After reconnecting, it resumes RPM detection first and only restarts trip-statistic polling after the engine is confirmed running.
+- After reconnecting, it resumes RPM detection first and restarts trip-statistic polling only after the engine is confirmed running.
 - The last odometer reading is restored after a Home Assistant restart.
 
 ## Requirements
@@ -46,7 +46,7 @@ Install through HACS or copy `custom_components/obd2_bluetooth/` into `/config/c
 ## Setup
 
 1. Turn the vehicle ignition on so the OBD adapter is awake.
-2. Add **OBD-II Bluetooth (ELM327)** from Settings → Devices & services.
+2. Add **Ranger OBD-II Bluetooth (ELM327)** from Settings → Devices & services.
 3. Scan for the adapter, select it, and complete pairing.
 
 ## Troubleshooting
@@ -59,11 +59,13 @@ logger:
     custom_components.obd2_bluetooth: debug
 ```
 
-The initial sensor set is intentionally small while Bluetooth and ELM communication stability are validated during real-world driving. Additional sensors should be added only after the basic connection is reliable.
+## Ford Ranger PID support
+
+The integration includes a curated Ford Ranger PID library. Each entry records its request mode, PID/DID, ECU header, decoding formula, unit, polling interval, and confidence level. Vehicle-specific definitions should be validated against live ECU responses before being relied upon.
 
 ## Project status
 
-This is an actively developed, early-stage integration. Vehicle-specific PID support and adapter compatibility vary. The fuel-rate sensor will only provide a value if the vehicle ECU supports standard Mode 01 PID 5E. The 30-second engine-start recording target is a design goal and needs to be validated with real vehicle startup logs.
+This is an actively developed integration. Vehicle-specific PID support and adapter compatibility vary. The fuel-rate sensor only provides a value when the vehicle ECU supports standard Mode 01 PID 5E. The 30-second engine-start recording target remains a design goal pending validation with real vehicle startup logs.
 
 ## License
 
