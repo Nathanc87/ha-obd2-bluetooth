@@ -142,16 +142,12 @@ class ObdBluetoothConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     @staticmethod
-    @staticmethod
     def async_get_options_flow(config_entry):
-        return ObdBluetoothOptionsFlow(config_entry)
+        return ObdBluetoothOptionsFlow()
 
 
 class ObdBluetoothOptionsFlow(OptionsFlow):
     """Configure which OBD sensors are created and polled."""
-
-    def __init__(self, config_entry) -> None:
-        self.config_entry = config_entry
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
