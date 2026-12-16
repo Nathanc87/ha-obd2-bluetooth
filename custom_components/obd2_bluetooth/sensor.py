@@ -22,6 +22,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import ObdConfigEntry
 from .entity import ObdEntity
@@ -181,14 +182,37 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class ObdSensor(ObdEntity, SensorEntity):
+class ObdSensor(RestoreEntity, ObdEntity, SensorEntity):
     def __init__(self, coordinator, description: SensorEntityDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
+        self._restored_fuel_level = None
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last fuel-level reading after Home Assistant restarts."""
+        await super().async_added_to_hass()
+        if self._key != "fuel_level":
+            return
+        last_state = await self.async_get_last_state()
+        if last_state is None:
+            return
+        try:
+            self._restored_fuel_level = float(last_state.state)
+        except (TypeError, ValueError):
+            self._restored_fuel_level = None
 
     @property
     def native_value(self):
-        return self._value
+        value = self._value
+        if self._key == "fuel_level" and value is None:
+            return self._restored_fuel_level
+        return value
+
+    @property
+    def available(self) -> bool:
+        if self._key == "fuel_level":
+            return self._value is not None or self._restored_fuel_level is not None
+        return super().available
 
 
 class ObdCustomSensor(ObdEntity, SensorEntity):
