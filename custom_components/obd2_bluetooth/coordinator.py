@@ -119,8 +119,21 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         values = dict((self.data or {}).get("values", {}))
         if self._link is None or self._link.closed:
+            if time.monotonic() < self._next_attempt:
+                retry_in = max(0, int(self._next_attempt - time.monotonic() + 0.999))
+                _LOGGER.debug(
+                    "OBD reconnect deferred for %s seconds (attempt %s); last error: %s",
+                    retry_in, self._connect_attempts, self._connection_error or "none",
+                )
+                return _offline(values, self._engine_running, retry_in,
+                                self._connection_error, self._connect_attempts)
+            _LOGGER.debug("OBD reconnect timer expired; starting connection attempt")
             if not await self._connect():
                 retry_in = max(0, int(self._next_attempt - time.monotonic() + 0.999))
+                _LOGGER.debug(
+                    "OBD reconnect attempt finished; next attempt in %s seconds",
+                    retry_in,
+                )
                 return _offline(values, self._engine_running, retry_in,
                                 self._connection_error, self._connect_attempts)
         link = self._link
