@@ -163,6 +163,9 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             raw = await link.query_custom("22", "8012", "7D0", timeout=5)
                             if raw:
                                 values.update(decode_sync3_gps(raw))
+                                for gps_key in GPS_KEYS:
+                                    if gps_key in self.enabled_sensors:
+                                        self._schedule(gps_key, 5)
                     except ElmTimeout:
                         _LOGGER.debug("No response for selected PID %s; will retry at next interval", key)
                     except (ValueError, IndexError) as err:
