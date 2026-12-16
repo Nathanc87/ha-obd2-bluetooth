@@ -52,8 +52,9 @@ PID_KEYS: dict[int, tuple[str, ...]] = {
 }
 
 
-def _offline() -> dict[str, Any]:
-    return {"connected": False, "values": {}}
+def _offline(values: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return offline status while retaining the last known sensor values."""
+    return {"connected": False, "values": dict(values or {})}
 
 
 class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -102,7 +103,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         if (self._link is None or self._link.closed) and not await self._connect():
-            return _offline()
+            return _offline((self.data or {}).get("values", {}))
         link = self._link
         assert link is not None
         now = time.monotonic()
@@ -134,7 +135,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Lost link to %s: %s", self.address, err)
             await self._drop_link()
             self._next_attempt = time.monotonic() + BACKOFF_MIN
-            return _offline()
+            return _offline(values)
 
     async def _poll(
         self, link: ElmLink, supported: set[int], values: dict[str, Any]
@@ -175,8 +176,11 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raw = None
             self._scheduled(schedule_key, time.monotonic(), interval)
             if raw is None:
+                # Keep the last valid fuel level: many vehicles stop reporting
+                # this PID when the ignition is off or the ECU goes to sleep.
                 for key in keys:
-                    values.pop(key, None)
+                    if key != "fuel_level":
+                        values.pop(key, None)
                 if pid == PROBE_PID:
                     break
                 continue
