@@ -9,19 +9,29 @@ This project is being developed around reliable, low-volume vehicle telemetry. I
 | Entity | Source | Notes |
 |---|---|---|
 | OBD voltage | ELM327 `ATRV` | Adapter-reported vehicle supply voltage. |
+| Engine RPM | Standard Mode 01 PID `0C` | Used as the primary ECU and engine-running reference. |
 | Odometer | Ford Mode 22 DID `DD01`, request header `7E0` | Three-byte kilometre value, confirmed on a 2021 PX3 Ford Ranger. |
 | Fuel rate | Standard Mode 01 PID `5E` | Two-byte value scaled at 0.05 L/h per bit. Requires ECU support. |
 
-The initial implementation deliberately excludes automatic PID discovery, custom PID configuration, GPS polling and the previous broad sensor catalogue.
+## Engine-aware polling
 
-## Communication design
+- Keep the Bluetooth SPP session open while the adapter remains powered, including when the vehicle engine is off.
+- Poll RPM every two seconds while parked to detect engine startup.
+- Require consecutive valid RPM readings above 400 RPM before declaring the engine running.
+- Once running, poll RPM every second and enable the odometer and fuel-rate polling schedules.
+- When stopped RPM readings are confirmed, suspend trip-statistic polling and return to low-frequency engine detection.
+- A missing ECU response while parked is not by itself treated as a Bluetooth disconnection.
+
+The integration exposes separate diagnostic binary sensors for **Adapter connected** and **Engine running** so Bluetooth state and vehicle state can be distinguished.
+
+## Communication recovery
 
 - Bluetooth Classic connection through BlueZ D-Bus and the SPP profile.
 - Sequential ELM commands; no concurrent requests on the serial session.
-- Independent polling intervals for the three initial readings.
-- An ELM or transport timeout invalidates the current session. The integration closes the RFCOMM descriptor, disconnects the BlueZ SPP profile and reconnects with exponential backoff.
+- A BlueZ remote-disconnect notification or a transport/ELM timeout invalidates the current session.
+- On link failure, the integration closes the RFCOMM descriptor, asks BlueZ to disconnect the SPP profile, and reconnects using exponential backoff.
+- After reconnecting, it resumes RPM detection first and only restarts trip-statistic polling after the engine is confirmed running.
 - The last odometer reading is restored after a Home Assistant restart.
-- A diagnostic binary sensor reports whether the adapter session is connected.
 
 ## Requirements
 
@@ -53,7 +63,7 @@ The initial sensor set is intentionally small while Bluetooth and ELM communicat
 
 ## Project status
 
-This is an actively developed, early-stage integration. Vehicle-specific PID support and adapter compatibility vary. The fuel-rate sensor will only provide a value if the vehicle ECU supports standard Mode 01 PID 5E.
+This is an actively developed, early-stage integration. Vehicle-specific PID support and adapter compatibility vary. The fuel-rate sensor will only provide a value if the vehicle ECU supports standard Mode 01 PID 5E. The 30-second engine-start recording target is a design goal and needs to be validated with real vehicle startup logs.
 
 ## License
 
