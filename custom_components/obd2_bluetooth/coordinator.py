@@ -11,7 +11,7 @@ from homeassistant.const import CONF_ADDRESS
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .bluez import BluezClient, BluezError
-from .const import BACKOFF_MAX, BACKOFF_MIN, DOMAIN
+from .const import DOMAIN
 from .custom_pid import evaluate_formula
 from .elm import ElmError, ElmLink, ElmTimeout
 from .ford_pid_library import FORD_RANGER_PIDS
@@ -20,6 +20,7 @@ from .sync3_gps import decode_sync3_gps
 
 _LOGGER = logging.getLogger(__name__)
 POLL_INTERVAL = 1
+RECONNECT_INTERVAL = 5
 ENGINE_OFF_RPM_INTERVAL = 2
 ENGINE_ON_RPM_INTERVAL = 1
 ENGINE_RUNNING_RPM = 400
@@ -47,8 +48,16 @@ GPS_KEYS = {
 }
 
 
-def _offline(values: dict[str, Any], running: bool) -> dict[str, Any]:
-    return {"connected": False, "engine_running": running, "values": dict(values)}
+def _offline(values: dict[str, Any], running: bool, retry_in: int = 0,
+             error: str | None = None, attempts: int = 0) -> dict[str, Any]:
+    return {
+        "connected": False,
+        "engine_running": running,
+        "retry_in": retry_in,
+        "connection_error": error,
+        "connect_attempts": attempts,
+        "values": dict(values),
+    }
 
 
 class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -67,7 +76,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._bluez = bluez
         self._link: ElmLink | None = None
         self._next_attempt = 0.0
-        self._backoff = BACKOFF_MIN
+        self._connection_error: str | None = None
+        self._connect_attempts = 0
         self._next_poll: dict[str, float] = {}
         self._engine_running = False
         self._running_samples = 0
@@ -110,7 +120,9 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         values = dict((self.data or {}).get("values", {}))
         if self._link is None or self._link.closed:
             if not await self._connect():
-                return _offline(values, self._engine_running)
+                retry_in = max(0, int(self._next_attempt - time.monotonic() + 0.999))
+                return _offline(values, self._engine_running, retry_in,
+                                self._connection_error, self._connect_attempts)
         link = self._link
         assert link is not None
         try:
@@ -177,18 +189,24 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         interval = 5
                     self._schedule(key, interval)
 
-            return {"connected": True, "engine_running": self._engine_running, "values": values}
+            return {"connected": True, "engine_running": self._engine_running,
+                    "retry_in": 0, "connection_error": None,
+                    "connect_attempts": self._connect_attempts, "values": values}
         except ElmError as err:
             _LOGGER.warning("OBD session failed for %s: %s; dropping SPP session and reconnecting", self.address, err)
             await self._drop_link()
-            self._next_attempt = time.monotonic() + self._backoff
-            self._backoff = min(self._backoff * 2, BACKOFF_MAX)
-            return _offline(values, self._engine_running)
+            self._connection_error = str(err)
+            self._next_attempt = time.monotonic() + RECONNECT_INTERVAL
+            _LOGGER.warning("Next OBD reconnect attempt in %s seconds", RECONNECT_INTERVAL)
+            return _offline(values, self._engine_running, RECONNECT_INTERVAL,
+                            self._connection_error, self._connect_attempts)
 
     async def _connect(self) -> bool:
         now = time.monotonic()
         if now < self._next_attempt:
             return False
+        self._connect_attempts += 1
+        _LOGGER.info("Attempting OBD Bluetooth connection (attempt %s)", self._connect_attempts)
         try:
             fd = await self._bluez.connect_spp(self.address)
             link = ElmLink(fd)
@@ -199,13 +217,16 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self._bluez.disconnect_spp(self.address)
                 raise
         except (BluezError, ElmError) as err:
-            _LOGGER.warning("Unable to connect to OBD adapter %s: %s", self.address, err)
-            self._next_attempt = now + self._backoff
-            self._backoff = min(self._backoff * 2, BACKOFF_MAX)
+            self._connection_error = str(err)
+            self._next_attempt = time.monotonic() + RECONNECT_INTERVAL
+            _LOGGER.warning(
+                "Unable to connect to OBD adapter %s: %s; retrying in %s seconds",
+                self.address, err, RECONNECT_INTERVAL,
+            )
             return False
         self._link = link
         self._next_poll.clear()
-        self._backoff = BACKOFF_MIN
+        self._connection_error = None
         self._next_attempt = 0.0
         _LOGGER.info("Connected to OBD adapter %s (%s)", self.address, link.identity)
         return True
