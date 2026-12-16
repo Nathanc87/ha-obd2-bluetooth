@@ -1,10 +1,10 @@
-# OBD-II Bluetooth (ELM327)
+# OBD-II Bluetooth for Home Assistant
 
-A minimal Home Assistant integration for Bluetooth Classic (SPP/RFCOMM) ELM327-compatible OBD adapters.
+An independent Home Assistant integration for Bluetooth Classic (SPP/RFCOMM) ELM327-compatible OBD-II adapters.
+
+This project is being developed around reliable, low-volume vehicle telemetry. It is not intended to expose every available OBD parameter by default.
 
 ## Initial sensor set
-
-This first rewrite deliberately polls only three values:
 
 | Entity | Source | Notes |
 |---|---|---|
@@ -12,16 +12,16 @@ This first rewrite deliberately polls only three values:
 | Odometer | Ford Mode 22 DID `DD01`, request header `7E0` | Three-byte kilometre value, confirmed on a 2021 PX3 Ford Ranger. |
 | Fuel rate | Standard Mode 01 PID `5E` | Two-byte value scaled at 0.05 L/h per bit. Requires ECU support. |
 
-No automatic PID capability scan, custom PID manager, GPS polling, or broad sensor catalogue is used by this version.
+The initial implementation deliberately excludes automatic PID discovery, custom PID configuration, GPS polling and the previous broad sensor catalogue.
 
 ## Communication design
 
-- Bluetooth Classic connection is managed through BlueZ D-Bus and the SPP profile.
-- One ELM command is executed at a time.
-- The three requests are polled sequentially at independent intervals.
-- Any ELM/transport timeout invalidates the current session. The integration closes the RFCOMM descriptor, asks BlueZ to disconnect the profile, and reconnects with exponential backoff.
+- Bluetooth Classic connection through BlueZ D-Bus and the SPP profile.
+- Sequential ELM commands; no concurrent requests on the serial session.
+- Independent polling intervals for the three initial readings.
+- An ELM or transport timeout invalidates the current session. The integration closes the RFCOMM descriptor, disconnects the BlueZ SPP profile and reconnects with exponential backoff.
 - The last odometer reading is restored after a Home Assistant restart.
-- The Adapter connected diagnostic entity indicates whether the most recent poll completed over a live session.
+- A diagnostic binary sensor reports whether the adapter session is connected.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ No automatic PID capability scan, custom PID manager, GPS polling, or broad sens
 - A Bluetooth Classic OBD adapter supporting Serial Port Profile (SPP). BLE-only and Wi-Fi adapters are not supported.
 - The adapter must be within Bluetooth range of the Home Assistant host.
 
-## Install
+## Installation
 
 Install through HACS or copy `custom_components/obd2_bluetooth/` into `/config/custom_components/obd2_bluetooth/`, then restart Home Assistant.
 
@@ -37,7 +37,7 @@ Install through HACS or copy `custom_components/obd2_bluetooth/` into `/config/c
 
 1. Turn the vehicle ignition on so the OBD adapter is awake.
 2. Add **OBD-II Bluetooth (ELM327)** from Settings → Devices & services.
-3. Scan for the adapter, select it, and complete pairing/connection.
+3. Scan for the adapter, select it, and complete pairing.
 
 ## Troubleshooting
 
@@ -49,7 +49,11 @@ logger:
     custom_components.obd2_bluetooth: debug
 ```
 
-The integration is intentionally kept small while the Bluetooth and ELM communication path is validated. Additional sensors should only be added after the basic connection remains stable during real driving.
+The initial sensor set is intentionally small while Bluetooth and ELM communication stability are validated during real-world driving. Additional sensors should be added only after the basic connection is reliable.
+
+## Project status
+
+This is an actively developed, early-stage integration. Vehicle-specific PID support and adapter compatibility vary. The fuel-rate sensor will only provide a value if the vehicle ECU supports standard Mode 01 PID 5E.
 
 ## License
 
