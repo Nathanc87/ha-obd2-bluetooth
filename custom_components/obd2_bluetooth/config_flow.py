@@ -135,7 +135,6 @@ class ObdBluetoothConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(
                     title=f"OBD-II adapter ({self._address})",
                     data={CONF_ADDRESS: self._address, CONF_IDENTITY: identity},
-                    options={"enabled_sensors": DEFAULT_ENABLED},
                 )
         return self.async_show_form(
             step_id="pair", data_schema=vol.Schema({}), errors=errors,
