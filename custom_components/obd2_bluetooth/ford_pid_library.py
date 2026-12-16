@@ -8,12 +8,12 @@ still be checked against the live ECU.
 FORD_RANGER_PIDS = {
     "odometer": {
         "name": "Odometer",
-        "mode": "01", "pid": "A6", "header": "",
-        "response_bytes": 4,
-        "formula": "(A*16777216+B*65536+C*256+D)/10",
+        "mode": "22", "pid": "DD01", "header": "7E0",
+        "response_bytes": 3,
+        "formula": "A*65536+B*256+C",
         "unit": "km", "interval": 30,
-        "compatibility": "Standard OBD-II PID; ECU support varies.",
-        "confidence": "Standard PID; vehicle response must be verified.",
+        "compatibility": "Ford-specific engine ECU odometer DID; reported for 2020–2025 Ranger applications.",
+        "confidence": "Confirmed by a successful custom-PID test and live Home Assistant reading on the user's 2021 PX3 Ranger.",
     },
     "transmission_temp": {
         "name": "Transmission Temperature",
