@@ -121,11 +121,11 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         state = self.hass.states.get(entity_id)
         return state is not None and state.state == "on"
 
-    def _async_engine_state_changed(self, event: Event[EventStateChangedData]) -> None:
+    async def _async_engine_state_changed(self, event: Event[EventStateChangedData]) -> None:
         """Pause periodic coordinator updates while the engine gate is off."""
         if self._engine_running():
             self.update_interval = timedelta(seconds=1)
-            self.hass.async_create_task(self.async_request_refresh())
+            await self.async_request_refresh()
         else:
             self.update_interval = None
 
