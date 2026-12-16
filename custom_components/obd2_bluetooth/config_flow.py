@@ -142,6 +142,7 @@ class ObdBluetoothConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     @staticmethod
+    @staticmethod
     def async_get_options_flow(config_entry):
         return ObdBluetoothOptionsFlow(config_entry)
 
