@@ -1,4 +1,4 @@
-"""The three initial OBD sensors."""
+"""OBD sensor entities."""
 from __future__ import annotations
 
 from homeassistant.components.sensor import (
@@ -20,6 +20,14 @@ SENSORS = (
         native_unit_of_measurement=UnitOfElectricPotential.VOLT,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=2,
+    ),
+    SensorEntityDescription(
+        key="engine_rpm",
+        name="Engine RPM",
+        icon="mdi:engine",
+        native_unit_of_measurement="rpm",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
     ),
     SensorEntityDescription(
         key="ford_odometer",
@@ -44,11 +52,13 @@ async def async_setup_entry(
     entry: ObdConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([ObdSensor(entry.runtime_data, description) for description in SENSORS])
+    async_add_entities([
+        ObdSensor(entry.runtime_data, description) for description in SENSORS
+    ])
 
 
 class ObdSensor(RestoreEntity, ObdEntity, SensorEntity):
-    """A retained sensor value from the minimal OBD poller."""
+    """A retained sensor value from the OBD poller."""
 
     def __init__(self, coordinator, description: SensorEntityDescription) -> None:
         super().__init__(coordinator, description.key)
