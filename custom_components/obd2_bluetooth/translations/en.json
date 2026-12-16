@@ -32,13 +32,17 @@
   "options": {
     "step": {
       "init": {
-        "title": "OBD-II Bluetooth options",
+        "title": "Ranger OBD-II sensor selection",
         "menu_options": {
           "sensor_intervals": "Sensor update intervals",
           "custom_pids": "Custom PID manager",
           "sync3_gps": "SYNC 3 GPS",
           "ford_pid_library": "Ford Ranger PID library",
           "engine_running": "Engine running detection"
+        },
+        "description": "Select the readings to create and poll. Engine RPM and adapter voltage remain enabled for connection and engine-state management.",
+        "data": {
+          "enabled_sensors": "Enabled sensors"
         }
       },
       "ford_pid_library": {
