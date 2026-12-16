@@ -218,7 +218,10 @@ class ObdBluetoothOptionsFlow(OptionsFlow):
         for key, label in SENSOR_LABELS.items():
             if key in {"engine_rpm", "adapter_voltage"} or key.startswith("sync3_gps_"):
                 continue
-            default = current.get(key, SENSOR_DEFAULT_INTERVALS.get(key, 5))
+            default = current.get(
+                key,
+                SENSOR_DEFAULT_INTERVALS.get(key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5)),
+            )
             schema_fields[vol.Required(f"interval_{key}", default=default)] = selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=1, max=300, step=1, mode=selector.NumberSelectorMode.BOX,
