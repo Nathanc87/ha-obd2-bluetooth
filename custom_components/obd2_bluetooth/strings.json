@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "OBD-II Bluetooth (ELM327)",
+        "title": "Ranger OBD-II Bluetooth (ELM327)",
         "description": "Turn the vehicle ignition on, then submit to scan for Bluetooth Classic OBD adapters."
       },
       "select": {
