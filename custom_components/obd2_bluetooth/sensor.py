@@ -186,32 +186,32 @@ class ObdSensor(RestoreEntity, ObdEntity, SensorEntity):
     def __init__(self, coordinator, description: SensorEntityDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
-        self._restored_fuel_level = None
+        self._restored_value = None
 
     async def async_added_to_hass(self) -> None:
-        """Restore the last fuel-level reading after Home Assistant restarts."""
+        """Restore retained fuel-level and odometer readings after restart."""
         await super().async_added_to_hass()
-        if self._key != "fuel_level":
+        if self._key not in ("fuel_level", "ford_odometer"):
             return
         last_state = await self.async_get_last_state()
         if last_state is None:
             return
         try:
-            self._restored_fuel_level = float(last_state.state)
+            self._restored_value = float(last_state.state)
         except (TypeError, ValueError):
-            self._restored_fuel_level = None
+            self._restored_value = None
 
     @property
     def native_value(self):
         value = self._value
-        if self._key == "fuel_level" and value is None:
-            return self._restored_fuel_level
+        if self._key in ("fuel_level", "ford_odometer") and value is None:
+            return self._restored_value
         return value
 
     @property
     def available(self) -> bool:
-        if self._key == "fuel_level":
-            return self._value is not None or self._restored_fuel_level is not None
+        if self._key in ("fuel_level", "ford_odometer"):
+            return self._value is not None or self._restored_value is not None
         return super().available
 
 
