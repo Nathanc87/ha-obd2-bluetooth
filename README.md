@@ -58,17 +58,17 @@ This feature is experimental: the DID and field layout are based on community-re
 
 The Configure menu also includes a **Ford Ranger PID library**. The enhanced Mode 22 request/response path is still being debugged; these entries are not currently confirmed to work reliably from Home Assistant, even where the PID definitions have been verified in another scan tool. The transmission-temperature entry now uses functional addressing (no fixed CAN header), following the request method in [Va&Cob ESP32 Bluetooth OBD2 Gauge](https://github.com/VaAndCob/ESP32-Bluetooth-OBD2-Gauge), which sends `221E1C` directly through an ELM327 adapter. The adapter is also initialised with `ATAT2` adaptive timing, matching that project. Physical addressing remains available for entries that specify an ECU header, including the SYNC 3 APIM GPS request. It provides ready-made custom PID definitions that can be added without manually entering the mode, PID, CAN header, response length, formula and polling interval.
 
-The initial catalogue includes:
+The initial catalogue includes the Ford-specific odometer request (Mode 22 DID `DD01`, header `7E0`, three response bytes, decoded as kilometres). This definition has been confirmed by a successful custom-PID test and a live Home Assistant reading on a 2021 PX3 Ranger. Standard engine oil temperature is already available separately through Mode 01 PID `5C` when the ECU reports support.
 
 | Sensor | Notes |
 |---|---|
-| Odometer | Standard Mode 01 PID A6; availability depends on ECU support. |
+| Odometer | Ford Mode 22 DID `DD01`, engine ECU header `7E0`, three-byte kilometre value; confirmed on a 2021 PX3 Ranger. |
 | Transmission temperature | Community-documented for five-cylinder PX Ranger applications; confirm the responding module and scaling. |
 | Transmission gear | Community-reported enhanced PID; experimental. |
 | Exhaust gas temperature | Community-reported enhanced PID; experimental. |
 | Turbo boost pressure | Experimental candidate; compatibility and scaling are unconfirmed. |
 
-The PID definitions and formulas are retained as supplied, except that transmission temperature now defaults to functional addressing rather than a fixed `7E1` header. This is a transport strategy change, not a PID or formula change. The Home Assistant transport/response handling still needs live validation. A missing response may indicate a transport, addressing or parsing issue rather than an unsupported PID. Check readings against a known-good diagnostic tool before relying on them. The library adds definitions to the existing custom PID sensor list; it does not replace manually configured custom PIDs.
+The Ford library polls its definitions directly and exposes dedicated Ford sensor entities; it does not copy them into or replace manually configured custom PIDs. The odometer entry uses the Ford-specific `22DD01` request and is confirmed on a 2021 PX3 Ranger. Transmission temperature uses functional addressing (no fixed CAN header). Other enhanced definitions should still be checked against live responses and a known-good diagnostic tool before being relied upon.
 
 ## Requirements
 
