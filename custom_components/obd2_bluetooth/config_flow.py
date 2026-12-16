@@ -12,7 +12,7 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.device_registry import format_mac
 
 from .bluez import BluezClient, BluezError, FoundDevice
-from .const import CONF_IDENTITY, DISCOVERY_SECONDS, DOMAIN
+from .const import CONF_IDENTITY, DISCOVERY_SECONDS, DOMAIN, SENSOR_DEFAULT_INTERVALS
 from .elm import ElmError, ElmLink
 from .ford_pid_library import FORD_RANGER_PIDS
 from .pids import PIDS
@@ -151,7 +151,24 @@ class ObdBluetoothOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data={"enabled_sensors": user_input["enabled_sensors"]})
+            return self.async_show_menu(
+                step_id="init",
+                menu_options=["sensors", "polling"],
+            )
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["sensors", "polling"],
+        )
+
+    async def async_step_sensors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data={
+                    **self.config_entry.options,
+                    "enabled_sensors": user_input["enabled_sensors"],
+                },
+            )
 
         current = self.config_entry.options.get("enabled_sensors", DEFAULT_ENABLED)
         options = [
@@ -167,4 +184,45 @@ class ObdBluetoothOptionsFlow(OptionsFlow):
                 )
             )
         })
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="sensors", data_schema=schema)
+
+    async def async_step_polling(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            intervals = {
+                key.removeprefix("interval_"): value
+                for key, value in user_input.items()
+            }
+            return self.async_create_entry(
+                title="",
+                data={**self.config_entry.options, "poll_intervals": intervals},
+            )
+
+        current = self.config_entry.options.get("poll_intervals", {})
+        schema_fields = {}
+        interval_labels = {
+            "engine_rpm_off": "Engine RPM — engine off",
+            "engine_rpm_on": "Engine RPM — engine running",
+            "adapter_voltage_off": "Adapter voltage — engine off",
+            "adapter_voltage_on": "Adapter voltage — engine running",
+            "sync3_gps": "SYNC 3 GPS (all GPS values)",
+        }
+        for key, label in interval_labels.items():
+            default = current.get(key, SENSOR_DEFAULT_INTERVALS[key])
+            schema_fields[vol.Required(f"interval_{key}", default=default)] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1, max=300, step=1, mode=selector.NumberSelectorMode.BOX,
+                    unit_of_measurement="s",
+                )
+            )
+
+        for key, label in SENSOR_LABELS.items():
+            if key in {"engine_rpm", "adapter_voltage"} or key.startswith("sync3_gps_"):
+                continue
+            default = current.get(key, SENSOR_DEFAULT_INTERVALS.get(key, 5))
+            schema_fields[vol.Required(f"interval_{key}", default=default)] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1, max=300, step=1, mode=selector.NumberSelectorMode.BOX,
+                    unit_of_measurement="s",
+                )
+            )
+        return self.async_show_form(step_id="polling", data_schema=vol.Schema(schema_fields))
