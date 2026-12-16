@@ -37,7 +37,8 @@
           "sensor_intervals": "Sensor update intervals",
           "custom_pids": "Custom PID manager",
           "sync3_gps": "SYNC 3 GPS",
-          "ford_pid_library": "Ford Ranger PID library"
+          "ford_pid_library": "Ford Ranger PID library",
+          "engine_running": "Engine running detection"
         }
       },
       "ford_pid_library": {
@@ -129,6 +130,13 @@
         "title": "Remove custom PID",
         "data": {
           "pid_id": "Custom sensor"
+        }
+      },
+      "engine_running": {
+        "title": "Engine running detection",
+        "description": "Optionally select a binary sensor that indicates when the engine is running. OBD polling and adapter connection attempts are suspended unless the sensor is on. If the sensor is unavailable or missing, polling is suspended. Leave unselected to keep polling enabled.",
+        "data": {
+          "engine_running_entity": "Engine running binary sensor"
         }
       }
     },
