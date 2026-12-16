@@ -16,6 +16,7 @@ from .bluez import BluezClient, BluezError
 from .const import (
     BACKOFF_MAX,
     BACKOFF_MIN,
+    CONF_ENGINE_RUNNING_ENTITY,
     CONF_IDENTITY,
     DEFAULT_SCAN_INTERVAL,
     DETECT_RETRY,
@@ -101,7 +102,23 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _scheduled(self, key: str, now: float, interval: int) -> None:
         self._next_poll[key] = now + interval
 
+    def _engine_running(self) -> bool:
+        """Return whether the optional configured binary sensor is on."""
+        entity_id = self._entry.options.get(CONF_ENGINE_RUNNING_ENTITY)
+        if not entity_id:
+            return True
+        state = self.hass.states.get(entity_id)
+        return state is not None and state.state == "on"
+
     async def _async_update_data(self) -> dict[str, Any]:
+        # Fail closed when a configured gate is off, missing, or unavailable.
+        # Avoid connecting/initializing the adapter while the vehicle is stopped.
+        if not self._engine_running():
+            return {
+                "connected": self._link is not None and not self._link.closed,
+                "values": dict((self.data or {}).get("values", {})),
+            }
+
         if (self._link is None or self._link.closed) and not await self._connect():
             return _offline((self.data or {}).get("values", {}))
         link = self._link
