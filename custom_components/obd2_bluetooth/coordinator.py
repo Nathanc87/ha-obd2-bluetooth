@@ -46,6 +46,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._next_attempt = 0.0
         self._backoff = BACKOFF_MIN
         self._next_poll: dict[str, float] = {}
+        # BlueZ can independently report that the remote SPP profile closed.
+        self._bluez.profile.on_disconnect_request = lambda _device: self._close_fd()
 
     def _due(self, key: str, now: float, interval: int) -> bool:
         return now >= self._next_poll.get(key, 0.0)
@@ -126,10 +128,14 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         _LOGGER.info("Connected to OBD adapter %s (%s)", self.address, link.identity)
         return True
 
-    async def _drop_link(self) -> None:
+    def _close_fd(self) -> None:
+        """Handle a remote BlueZ profile-disconnect notification."""
         link, self._link = self._link, None
         if link is not None:
             link.close()
+
+    async def _drop_link(self) -> None:
+        self._close_fd()
         await self._bluez.disconnect_spp(self.address)
 
     async def async_close(self) -> None:
