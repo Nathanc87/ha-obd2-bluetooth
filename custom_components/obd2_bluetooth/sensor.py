@@ -116,4 +116,3 @@ class ReconnectInSensor(ObdEntity, SensorEntity):
     @property
     def available(self) -> bool:
         return self.coordinator.last_update_success
-}
