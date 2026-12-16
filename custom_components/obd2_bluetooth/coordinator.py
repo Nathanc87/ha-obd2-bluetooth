@@ -1,9 +1,4 @@
-"""Engine-aware, sequential OBD polling coordinator.
-
-Keep the Bluetooth SPP session open while the vehicle is parked. Use RPM as
-the lightweight ECU/engine detector, and only poll trip statistics once the
-engine is confirmed running.
-"""
+"""Sequential, engine-aware polling for standard OBD and Ford enhanced PIDs."""
 from __future__ import annotations
 
 import logging
@@ -17,41 +12,58 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .bluez import BluezClient, BluezError
 from .const import BACKOFF_MAX, BACKOFF_MIN, DOMAIN
+from .custom_pid import evaluate_formula
 from .elm import ElmError, ElmLink, ElmTimeout
+from .ford_pid_library import FORD_RANGER_PIDS
+from .pids import PIDS, decode
+from .sync3_gps import decode_sync3_gps
 
 _LOGGER = logging.getLogger(__name__)
-
 POLL_INTERVAL = 1
 ENGINE_OFF_RPM_INTERVAL = 2
 ENGINE_ON_RPM_INTERVAL = 1
-VOLTAGE_OFF_INTERVAL = 30
-VOLTAGE_ON_INTERVAL = 10
-ODOMETER_INTERVAL = 30
-FUEL_RATE_INTERVAL = 5
-
 ENGINE_RUNNING_RPM = 400
 ENGINE_START_CONFIRMATIONS = 2
 ENGINE_STOP_CONFIRMATIONS = 4
+VOLTAGE_OFF_INTERVAL = 30
+VOLTAGE_ON_INTERVAL = 10
+STANDARD_INTERVALS = {
+    "coolant_temp": 5, "oil_temp": 5, "intake_temp": 10, "ambient_temp": 30,
+    "fuel_level": 30, "engine_load": 2, "throttle": 2, "intake_pressure": 5,
+    "baro_pressure": 30, "maf": 2, "speed": 1, "ecu_voltage": 10,
+    "run_time": 10, "dtc_count": 30, "check_engine": 30,
+}
+STANDARD_PIDS = {
+    "coolant_temp": 0x05, "intake_pressure": 0x0B, "speed": 0x0D,
+    "intake_temp": 0x0F, "maf": 0x10, "engine_load": 0x04,
+    "throttle": 0x11, "run_time": 0x1F, "fuel_level": 0x2F,
+    "baro_pressure": 0x33, "ecu_voltage": 0x42, "ambient_temp": 0x46,
+    "oil_temp": 0x5C, "fuel_rate": 0x5E, "dtc_count": 0x01,
+    "check_engine": 0x01,
+}
+GPS_KEYS = {
+    "sync3_gps_latitude", "sync3_gps_longitude", "sync3_gps_altitude",
+    "sync3_gps_speed", "sync3_gps_heading", "sync3_gps_fix",
+}
 
 
-def _offline(values: dict[str, Any], engine_running: bool) -> dict[str, Any]:
-    return {
-        "connected": False,
-        "engine_running": engine_running,
-        "values": dict(values),
-    }
+def _offline(values: dict[str, Any], running: bool) -> dict[str, Any]:
+    return {"connected": False, "engine_running": running, "values": dict(values)}
 
 
 class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Owns one ELM327 SPP session and manages engine-aware polling."""
+    """Owns the Bluetooth session and schedules only enabled sensor requests."""
 
     def __init__(self, hass, entry: ConfigEntry, bluez: BluezClient) -> None:
-        super().__init__(
-            hass, _LOGGER, config_entry=entry, name=DOMAIN,
-            update_interval=timedelta(seconds=POLL_INTERVAL),
-        )
+        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN,
+                         update_interval=timedelta(seconds=POLL_INTERVAL))
         self.address = entry.data[CONF_ADDRESS]
         self.identity = entry.data.get("identity", "ELM327 adapter")
+        self.enabled_sensors = set(entry.options.get("enabled_sensors", [
+            "adapter_voltage", "engine_rpm", "ford_odometer", "fuel_rate",
+            *GPS_KEYS,
+        ]))
+        self.enabled_sensors.update({"engine_rpm", "adapter_voltage"})
         self._bluez = bluez
         self._link: ElmLink | None = None
         self._next_attempt = 0.0
@@ -60,8 +72,6 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._engine_running = False
         self._running_samples = 0
         self._stopped_samples = 0
-        self._no_rpm_samples = 0
-        # BlueZ can independently report that the remote SPP profile closed.
         self._bluez.profile.on_disconnect_request = lambda _device: self._close_fd()
 
     def _due(self, key: str, now: float) -> bool:
@@ -73,31 +83,20 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _set_engine_state(self, running: bool) -> None:
         if self._engine_running != running:
             self._engine_running = running
-            _LOGGER.info(
-                "Engine state changed: %s",
-                "running" if running else "stopped",
-            )
-            if running:
-                # Begin all trip sensors immediately after RPM confirms start.
-                self._next_poll.clear()
-            else:
-                # Avoid carrying a due-now burst into the parked state.
-                self._next_poll = {}
+            _LOGGER.info("Engine state changed: %s", "running" if running else "stopped")
+            self._next_poll.clear()
 
     def _process_rpm(self, rpm: float | None) -> None:
         if rpm is None:
-            self._no_rpm_samples += 1
             self._running_samples = 0
-            if self._engine_running and self._no_rpm_samples >= ENGINE_STOP_CONFIRMATIONS:
+            if self._engine_running:
                 self._stopped_samples += 1
                 if self._stopped_samples >= ENGINE_STOP_CONFIRMATIONS:
                     self._set_engine_state(False)
             return
-
-        self._no_rpm_samples = 0
+        self._stopped_samples = 0
         if rpm >= ENGINE_RUNNING_RPM:
             self._running_samples += 1
-            self._stopped_samples = 0
             if not self._engine_running and self._running_samples >= ENGINE_START_CONFIRMATIONS:
                 self._set_engine_state(True)
         else:
@@ -112,81 +111,75 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._link is None or self._link.closed:
             if not await self._connect():
                 return _offline(values, self._engine_running)
-
         link = self._link
         assert link is not None
         try:
             now = time.monotonic()
-
-            # RPM is always first and is the only ECU PID polled while parked.
-            rpm_interval = (
-                ENGINE_ON_RPM_INTERVAL if self._engine_running
-                else ENGINE_OFF_RPM_INTERVAL
-            )
-            if self._due("rpm", now):
+            if self._due("engine_rpm", now):
                 rpm = None
                 try:
-                    raw_rpm = await link.query(0x0C, timeout=5)
+                    raw = await link.query(0x0C, timeout=2)
+                    if raw and len(raw) >= 2:
+                        rpm = (raw[0] * 256 + raw[1]) / 4
+                        values["engine_rpm"] = rpm
                 except ElmTimeout:
-                    # With the engine off, the ECU may not answer at all.
-                    # Check the adapter itself before deciding the SPP link
-                    # has failed; an ELM response keeps the session alive.
                     await link.command("AT", timeout=2)
-                    raw_rpm = None
-                    _LOGGER.debug(
-                        "No RPM response from ECU; ELM adapter is still responsive"
-                    )
-                if raw_rpm is not None and len(raw_rpm) >= 2:
-                    rpm = ((raw_rpm[0] * 256) + raw_rpm[1]) / 4
-                    values["engine_rpm"] = rpm
+                    _LOGGER.debug("No RPM response from ECU; ELM adapter remains responsive")
                 self._process_rpm(rpm)
-                self._schedule("rpm", rpm_interval)
+                self._schedule("engine_rpm", ENGINE_ON_RPM_INTERVAL if self._engine_running else ENGINE_OFF_RPM_INTERVAL)
 
-            # Re-evaluate after RPM in case this tick detected engine start.
-            now = time.monotonic()
-            voltage_interval = (
-                VOLTAGE_ON_INTERVAL if self._engine_running
-                else VOLTAGE_OFF_INTERVAL
-            )
-            if self._due("voltage", now):
+            voltage_interval = VOLTAGE_ON_INTERVAL if self._engine_running else VOLTAGE_OFF_INTERVAL
+            if self._due("adapter_voltage", time.monotonic()):
                 voltage = await link.voltage()
                 if voltage is not None:
                     values["adapter_voltage"] = voltage
-                self._schedule("voltage", voltage_interval)
+                self._schedule("adapter_voltage", voltage_interval)
 
+            # While parked, retain the live SPP connection and use RPM only as
+            # the ECU wake-up probe. Other PIDs start once the engine is running.
             if self._engine_running:
-                now = time.monotonic()
-                if self._due("odometer", now):
-                    # Confirmed on the user's 2021 PX3 Ranger: Mode 22 DID DD01,
-                    # engine ECU request header 7E0, three-byte kilometre value.
-                    raw = await link.query_custom("22", "DD01", "7E0", timeout=8)
-                    if raw is not None and len(raw) >= 3:
-                        values["ford_odometer"] = (
-                            raw[0] * 65536 + raw[1] * 256 + raw[2]
-                        )
-                    self._schedule("odometer", ODOMETER_INTERVAL)
+                due = [key for key in self.enabled_sensors
+                       if key not in {"engine_rpm", "adapter_voltage"}
+                       and self._due(key, time.monotonic())]
+                # Limit bus traffic; a large selection is spread over multiple
+                # coordinator ticks rather than flooding the ELM/vehicle bus.
+                for key in sorted(due)[:2]:
+                    try:
+                        if key in STANDARD_PIDS:
+                            raw = await link.query(STANDARD_PIDS[key], timeout=3)
+                            decoded = decode(STANDARD_PIDS[key], raw or b"")
+                            if key in decoded:
+                                values[key] = decoded[key]
+                        elif key == "ford_odometer":
+                            raw = await link.query_custom("22", "DD01", "7E0", timeout=5)
+                            if raw and len(raw) >= 3:
+                                values[key] = raw[0] * 65536 + raw[1] * 256 + raw[2]
+                        elif key in FORD_RANGER_PIDS:
+                            spec = FORD_RANGER_PIDS[key]
+                            raw = await link.query_custom(spec["mode"], spec["pid"], spec["header"], timeout=3)
+                            if raw and len(raw) >= spec["response_bytes"]:
+                                values[key] = evaluate_formula(spec["formula"], raw[:spec["response_bytes"]])
+                        elif key in GPS_KEYS:
+                            raw = await link.query_custom("22", "8012", "7D0", timeout=5)
+                            if raw:
+                                values.update(decode_sync3_gps(raw))
+                                for gps_key in GPS_KEYS:
+                                    if gps_key in self.enabled_sensors:
+                                        self._schedule(gps_key, 5)
+                    except ElmTimeout:
+                        _LOGGER.debug("No response for selected PID %s; will retry at next interval", key)
+                    except (ValueError, IndexError) as err:
+                        _LOGGER.debug("Could not decode selected PID %s: %s", key, err)
+                    interval = (
+                        STANDARD_INTERVALS.get(key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5))
+                    )
+                    if key in GPS_KEYS:
+                        interval = 5
+                    self._schedule(key, interval)
 
-                now = time.monotonic()
-                if self._due("fuel_rate", now):
-                    # SAE J1979 Mode 01 PID 5E: 0.05 litres/hour per bit.
-                    raw = await link.query(0x5E, timeout=5)
-                    if raw is not None and len(raw) >= 2:
-                        values["fuel_rate"] = (raw[0] * 256 + raw[1]) * 0.05
-                    else:
-                        values.pop("fuel_rate", None)
-                    self._schedule("fuel_rate", FUEL_RATE_INTERVAL)
-
-            return {
-                "connected": True,
-                "engine_running": self._engine_running,
-                "values": values,
-            }
-
+            return {"connected": True, "engine_running": self._engine_running, "values": values}
         except ElmError as err:
-            _LOGGER.warning(
-                "OBD session failed for %s: %s; dropping SPP session and reconnecting",
-                self.address, err,
-            )
+            _LOGGER.warning("OBD session failed for %s: %s; dropping SPP session and reconnecting", self.address, err)
             await self._drop_link()
             self._next_attempt = time.monotonic() + self._backoff
             self._backoff = min(self._backoff * 2, BACKOFF_MAX)
@@ -206,13 +199,10 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self._bluez.disconnect_spp(self.address)
                 raise
         except (BluezError, ElmError) as err:
-            _LOGGER.warning(
-                "Unable to connect to OBD adapter %s: %s", self.address, err
-            )
+            _LOGGER.warning("Unable to connect to OBD adapter %s: %s", self.address, err)
             self._next_attempt = now + self._backoff
             self._backoff = min(self._backoff * 2, BACKOFF_MAX)
             return False
-
         self._link = link
         self._next_poll.clear()
         self._backoff = BACKOFF_MIN
@@ -221,7 +211,6 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return True
 
     def _close_fd(self) -> None:
-        """Handle a remote BlueZ profile-disconnect notification."""
         link, self._link = self._link, None
         if link is not None:
             link.close()

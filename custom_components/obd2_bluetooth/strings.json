@@ -8,22 +8,35 @@
       "select": {
         "title": "Select the adapter",
         "description": "Choose your OBD adapter. Submit without a selection to scan again.",
-        "data": {"address": "Adapter"}
+        "data": {
+          "address": "Adapter"
+        }
       },
       "pair": {
         "title": "Pair and test",
-        "description": "Submit to pair with the adapter and verify that it responds to ELM327 commands. Adapter: {address}\nLast error: {detail}"
+        "description": "Submit to pair with the adapter and verify its ELM response. Adapter: {address}\\nLast error: {detail}"
       }
     },
     "error": {
-      "none_found": "No Bluetooth Classic OBD adapters found. Check ignition and adapter power, then scan again.",
+      "none_found": "No Bluetooth Classic OBD adapters found.",
       "pair_failed": "Pairing failed. Check that the adapter is awake and try again.",
       "connect_failed": "The adapter paired, but its Bluetooth serial connection could not be opened.",
-      "no_response": "Bluetooth connected, but the adapter did not respond to ELM327 commands."
+      "no_response": "Bluetooth connected, but the adapter did not respond to ELM commands."
     },
     "abort": {
       "already_configured": "This adapter is already configured.",
       "bluez_unavailable": "Bluetooth is unavailable: {error}"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ranger OBD-II sensor selection",
+        "description": "Select the readings to create and poll. Engine RPM and adapter voltage remain enabled for connection and engine-state management.",
+        "data": {
+          "enabled_sensors": "Enabled sensors"
+        }
+      }
     }
   }
 }
