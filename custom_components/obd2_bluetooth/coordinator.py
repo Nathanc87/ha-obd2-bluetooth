@@ -176,7 +176,10 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if self._engine_running:
                 due = [key for key in self.enabled_sensors
                        if key not in {"engine_rpm", "adapter_voltage"}
+                       and key not in GPS_KEYS
                        and self._due(key, time.monotonic())]
+                if self.enabled_sensors.intersection(GPS_KEYS) and self._due("sync3_gps", time.monotonic()):
+                    due.append("sync3_gps")
                 # Limit bus traffic; a large selection is spread over multiple
                 # coordinator ticks rather than flooding the ELM/vehicle bus.
                 for key in sorted(due)[:2]:
@@ -195,19 +198,16 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             raw = await link.query_custom(spec["mode"], spec["pid"], spec["header"], timeout=3)
                             if raw and len(raw) >= spec["response_bytes"]:
                                 values[key] = evaluate_formula(spec["formula"], raw[:spec["response_bytes"]])
-                        elif key in GPS_KEYS:
+                        elif key == "sync3_gps":
                             raw = await link.query_custom("22", "8012", "7D0", timeout=5)
                             if raw:
                                 values.update(decode_sync3_gps(raw))
-                                for gps_key in GPS_KEYS:
-                                    if gps_key in self.enabled_sensors:
-                                        self._schedule(gps_key, 5)
                     except ElmTimeout:
                         _LOGGER.debug("No response for selected PID %s; will retry at next interval", key)
                     except (ValueError, IndexError) as err:
                         _LOGGER.debug("Could not decode selected PID %s: %s", key, err)
                     interval = self.poll_intervals.get(
-                        "sync3_gps" if key in GPS_KEYS else key,
+                        "sync3_gps" if key == "sync3_gps" else key,
                         STANDARD_INTERVALS.get(key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5)),
                     )
                     self._schedule(key, interval)
