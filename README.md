@@ -6,7 +6,7 @@ The integration provides a selectable sensor library. Choose which standard OBD-
 
 ## Selectable sensors
 
-Open **Settings → Devices & services → Ranger OBD-II → Configure** to select the sensors you want. Engine RPM and adapter voltage remain enabled because they support engine-state detection and connection monitoring. Other sensors are created and polled only when selected. Requests are sequential and limited to two selected readings per coordinator cycle to avoid flooding the adapter or vehicle bus.
+Open **Settings → Devices & services → Ranger OBD-II → Configure** to select sensors and configure their polling intervals. The Configure menu separates sensor selection from polling settings. Engine RPM and adapter voltage remain enabled because they support engine-state detection and connection monitoring. Other sensors are created and polled only when selected. Requests are sequential and limited to two additional readings per coordinator cycle to avoid flooding the adapter or vehicle bus. Polling intervals are configurable in seconds (1–300) for each reading. RPM and adapter voltage have separate engine-off and engine-running intervals; SYNC 3 GPS uses one shared interval because a single request supplies all six GPS values.
 
 The library includes standard Mode 01 readings (fuel level, fuel rate, speed, coolant and oil temperatures, intake temperature, engine load, throttle, airflow, pressure, ECU voltage and engine runtime), Ford-enhanced readings (transmission temperature and gear, battery/alternator data, DPF soot and EGTs), and the compound SYNC 3 APIM GPS reading.
 
@@ -24,9 +24,9 @@ The SYNC 3 GPS values use Mode 22 DID `8012` through APIM header `7D0`. One resp
 ## Engine-aware polling
 
 - Keep the Bluetooth SPP session open while the adapter remains powered, including when the engine is off.
-- Poll RPM every two seconds while parked to detect engine startup.
+- RPM and adapter-voltage polling use configurable engine-off and engine-running intervals.
 - Require consecutive valid RPM readings above 400 RPM before declaring the engine running.
-- Once running, poll RPM every second and enable odometer and fuel-rate polling.
+- Once running, selected sensor polling begins using each sensor’s configured interval.
 - When stopped RPM readings are confirmed, suspend trip-statistic polling and return to low-frequency engine detection.
 - A missing ECU response while parked is not by itself treated as a Bluetooth disconnection.
 
@@ -37,7 +37,7 @@ Separate binary sensors report **Adapter connected** and **Engine running**, all
 - Bluetooth Classic connection through BlueZ D-Bus and the SPP profile.
 - Sequential ELM commands; no concurrent requests on the serial session.
 - Remote-disconnect notifications and transport failures invalidate the current session.
-- On link failure, the integration closes the RFCOMM descriptor, asks BlueZ to disconnect the SPP profile, and reconnects using exponential backoff.
+- On link failure, the integration closes the RFCOMM descriptor, asks BlueZ to disconnect the SPP profile, and retries the connection every five seconds.
 - After reconnecting, it resumes RPM detection first and restarts trip-statistic polling only after the engine is confirmed running.
 - The last odometer reading is restored after a Home Assistant restart.
 
