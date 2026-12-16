@@ -11,9 +11,11 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFl
 from homeassistant.const import CONF_ADDRESS, CONF_SCAN_INTERVAL
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers import selector
 
 from .bluez import BluezClient, BluezError, FoundDevice
 from .const import (
+    CONF_ENGINE_RUNNING_ENTITY,
     CONF_IDENTITY,
     DEFAULT_SCAN_INTERVAL,
     DISCOVERY_SECONDS,
@@ -160,7 +162,31 @@ class ObdOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["sensor_intervals", "custom_pids", "ford_pid_library", "sync3_gps"],
+            menu_options=["sensor_intervals", "custom_pids", "ford_pid_library", "sync3_gps", "engine_running"],
+        )
+
+    async def async_step_engine_running(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Select an optional binary sensor that gates all OBD polling."""
+        if user_input is not None:
+            options = dict(self.config_entry.options)
+            entity_id = user_input.get(CONF_ENGINE_RUNNING_ENTITY)
+            if entity_id:
+                options[CONF_ENGINE_RUNNING_ENTITY] = entity_id
+            else:
+                options.pop(CONF_ENGINE_RUNNING_ENTITY, None)
+            return self.async_create_entry(title="", data=options)
+
+        current = self.config_entry.options.get(CONF_ENGINE_RUNNING_ENTITY)
+        schema: dict[Any, Any] = {
+            vol.Optional(CONF_ENGINE_RUNNING_ENTITY, default=current): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="binary_sensor")
+            )
+        }
+        return self.async_show_form(
+            step_id="engine_running",
+            data_schema=vol.Schema(schema),
         )
 
     async def async_step_sync3_gps(
