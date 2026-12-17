@@ -28,6 +28,10 @@ ENGINE_START_CONFIRMATIONS = 2
 ENGINE_STOP_CONFIRMATIONS = 4
 VOLTAGE_OFF_INTERVAL = 30
 VOLTAGE_ON_INTERVAL = 10
+VOLTAGE_PROBE_INTERVAL = 2
+VOLTAGE_RUNNING_THRESHOLD = 13.5
+VOLTAGE_STOPPED_THRESHOLD = 13.1
+VOLTAGE_CONFIRMATIONS = 3
 STANDARD_INTERVALS = {
     "coolant_temp": 5, "oil_temp": 5, "intake_temp": 10, "ambient_temp": 30,
     "fuel_level": 30, "engine_load": 2, "throttle": 2, "intake_pressure": 5,
@@ -86,6 +90,10 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._engine_running = False
         self._running_samples = 0
         self._stopped_samples = 0
+        self._voltage_high_samples = 0
+        self._voltage_low_samples = 0
+        self._rpm_status = "not_polled"
+        self._engine_detection_source = "unknown"
         self._bluez.profile.on_disconnect_request = lambda _device: self._close_fd()
 
     def _due(self, key: str, now: float) -> bool:
@@ -99,6 +107,26 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._engine_running = running
             _LOGGER.info("Engine state changed: %s", "running" if running else "stopped")
             self._next_poll.clear()
+        self._engine_detection_source = "rpm" if running else "rpm"
+
+    def _process_voltage(self, voltage: float) -> None:
+        """Fallback only when RPM has not established a valid engine state."""
+        if voltage >= VOLTAGE_RUNNING_THRESHOLD:
+            self._voltage_high_samples += 1
+            self._voltage_low_samples = 0
+            if not self._engine_running and self._voltage_high_samples >= VOLTAGE_CONFIRMATIONS:
+                self._set_engine_state(True)
+                self._engine_detection_source = "voltage_fallback"
+        elif voltage <= VOLTAGE_STOPPED_THRESHOLD:
+            self._voltage_low_samples += 1
+            self._voltage_high_samples = 0
+            if (self._engine_running and self._engine_detection_source == "voltage_fallback"
+                    and self._voltage_low_samples >= VOLTAGE_CONFIRMATIONS):
+                self._set_engine_state(False)
+                self._engine_detection_source = "voltage_fallback"
+        else:
+            self._voltage_high_samples = 0
+            self._voltage_low_samples = 0
 
     def _process_rpm(self, rpm: float | None) -> None:
         if rpm is None:
@@ -113,12 +141,14 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._running_samples += 1
             if not self._engine_running and self._running_samples >= ENGINE_START_CONFIRMATIONS:
                 self._set_engine_state(True)
+                self._engine_detection_source = "rpm"
         else:
             self._running_samples = 0
             if self._engine_running:
                 self._stopped_samples += 1
                 if self._stopped_samples >= ENGINE_STOP_CONFIRMATIONS:
                     self._set_engine_state(False)
+                    self._engine_detection_source = "rpm"
 
     async def _async_update_data(self) -> dict[str, Any]:
         values = dict((self.data or {}).get("values", {}))
@@ -148,12 +178,17 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 rpm = None
                 try:
                     raw = await link.query(0x0C, timeout=2)
+                    self._rpm_status = "ok" if raw and len(raw) >= 2 else "no_valid_response"
                     if raw and len(raw) >= 2:
                         rpm = (raw[0] * 256 + raw[1]) / 4
                         values["engine_rpm"] = rpm
                 except ElmTimeout:
+                    self._rpm_status = "timeout"
                     await link.command("AT", timeout=2)
                     _LOGGER.debug("No RPM response from ECU; ELM adapter remains responsive")
+                if rpm is not None:
+                    self._voltage_high_samples = 0
+                    self._voltage_low_samples = 0
                 self._process_rpm(rpm)
                 rpm_interval = self.poll_intervals.get(
                     "engine_rpm_on" if self._engine_running else "engine_rpm_off",
@@ -165,10 +200,14 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "adapter_voltage_on" if self._engine_running else "adapter_voltage_off",
                 VOLTAGE_ON_INTERVAL if self._engine_running else VOLTAGE_OFF_INTERVAL,
             )
+            if self._rpm_status != "ok":
+                voltage_interval = min(voltage_interval, VOLTAGE_PROBE_INTERVAL)
             if self._due("adapter_voltage", time.monotonic()):
                 voltage = await link.voltage()
                 if voltage is not None:
                     values["adapter_voltage"] = voltage
+                    if self._rpm_status != "ok":
+                        self._process_voltage(voltage)
                 self._schedule("adapter_voltage", voltage_interval)
 
             # While parked, retain the live SPP connection and use RPM only as
@@ -214,7 +253,10 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             return {"connected": True, "engine_running": self._engine_running,
                     "retry_in": 0, "connection_error": None,
-                    "connect_attempts": self._connect_attempts, "values": values}
+                    "connect_attempts": self._connect_attempts,
+                    "rpm_status": self._rpm_status,
+                    "engine_detection_source": self._engine_detection_source,
+                    "values": values}
         except ElmError as err:
             _LOGGER.warning("OBD session failed for %s: %s; dropping SPP session and reconnecting", self.address, err)
             await self._drop_link()
@@ -249,6 +291,9 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return False
         self._link = link
         self._next_poll.clear()
+        self._rpm_status = "not_polled"
+        self._voltage_high_samples = 0
+        self._voltage_low_samples = 0
         self._connection_error = None
         self._next_attempt = 0.0
         _LOGGER.info("Connected to OBD adapter %s (%s)", self.address, link.identity)
