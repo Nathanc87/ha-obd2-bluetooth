@@ -58,7 +58,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ObdConfigEntry, async_ad
     enabled.update({"adapter_voltage", "engine_rpm"})
     async_add_entities(
         [ObdSensor(entry.runtime_data, DESCRIPTIONS[key]) for key in DESCRIPTIONS if key in enabled]
-        + [ReconnectInSensor(entry.runtime_data)]
+        + [ReconnectInSensor(entry.runtime_data), ObdDiagnosticTextSensor(entry.runtime_data, "rpm_status", "RPM request status"), ObdDiagnosticTextSensor(entry.runtime_data, "engine_detection_source", "Engine detection source")]
     )
 
 
@@ -113,6 +113,25 @@ class ReconnectInSensor(ObdEntity, SensorEntity):
         if data.get("connected"):
             return 0
         return data.get("retry_in", 0)
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success
+
+
+class ObdDiagnosticTextSensor(ObdEntity, SensorEntity):
+    """Expose ECU response and engine detection diagnostics."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:information-outline"
+
+    def __init__(self, coordinator, key: str, name: str) -> None:
+        super().__init__(coordinator, key)
+        self._attr_name = name
+
+    @property
+    def native_value(self):
+        return (self.coordinator.data or {}).get(self._key)
 
     @property
     def available(self) -> bool:
