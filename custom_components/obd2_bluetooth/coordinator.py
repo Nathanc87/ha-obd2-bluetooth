@@ -131,7 +131,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _process_rpm(self, rpm: float | None) -> None:
         if rpm is None:
             self._running_samples = 0
-            if self._engine_running:
+            if self._engine_running and self._engine_detection_source == "rpm":
                 self._stopped_samples += 1
                 if self._stopped_samples >= ENGINE_STOP_CONFIRMATIONS:
                     self._set_engine_state(False)
