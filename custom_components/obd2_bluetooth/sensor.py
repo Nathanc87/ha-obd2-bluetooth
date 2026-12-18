@@ -43,7 +43,6 @@ DESCRIPTIONS = {
     "egt_11": SensorEntityDescription(key="egt_11", name="EGT 11 post turbo", device_class=SensorDeviceClass.TEMPERATURE, native_unit_of_measurement=UnitOfTemperature.CELSIUS, state_class=SensorStateClass.MEASUREMENT),
     "egt_12": SensorEntityDescription(key="egt_12", name="EGT 12 pre DPF", device_class=SensorDeviceClass.TEMPERATURE, native_unit_of_measurement=UnitOfTemperature.CELSIUS, state_class=SensorStateClass.MEASUREMENT),
     "egt_13": SensorEntityDescription(key="egt_13", name="EGT 13 post DPF", device_class=SensorDeviceClass.TEMPERATURE, native_unit_of_measurement=UnitOfTemperature.CELSIUS, state_class=SensorStateClass.MEASUREMENT),
-    "turbo_boost": SensorEntityDescription(key="turbo_boost", name="Turbo boost pressure", native_unit_of_measurement="kPa", state_class=SensorStateClass.MEASUREMENT),
     "sync3_gps_latitude": SensorEntityDescription(key="sync3_gps_latitude", name="SYNC 3 GPS latitude", native_unit_of_measurement="°", suggested_display_precision=6),
     "sync3_gps_longitude": SensorEntityDescription(key="sync3_gps_longitude", name="SYNC 3 GPS longitude", native_unit_of_measurement="°", suggested_display_precision=6),
     "sync3_gps_altitude": SensorEntityDescription(key="sync3_gps_altitude", name="SYNC 3 GPS altitude", native_unit_of_measurement="m"),
