@@ -82,7 +82,6 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **SENSOR_DEFAULT_INTERVALS,
             **entry.options.get("poll_intervals", {}),
         }
-        self._experimental_focus_doors = entry.options.get("experimental_focus_doors", False)
         self._bluez = bluez
         self._link: ElmLink | None = None
         self._next_attempt = 0.0
@@ -97,7 +96,6 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._rpm_status = "not_polled"
         self._supported_pids: set[int] | None = None
         self._next_detect = 0.0
-        self._next_door_probe = 0.0
         self._engine_detection_source = "unknown"
         self._bluez.profile.on_disconnect_request = lambda _device: self._close_fd()
 
@@ -307,30 +305,6 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         # Always reschedule, including unsupported PIDs and
                         # timeouts, to avoid monopolising the request budget.
                         self._schedule(key, interval)
-
-            if self._experimental_focus_doors and self._engine_running and (
-                time.monotonic() >= self._next_door_probe
-            ):
-                self._next_door_probe = time.monotonic() + 15
-                try:
-                    frame = await link.monitor_focus_door_frame()
-                    if frame is not None:
-                        _LOGGER.debug("Experimental Focus 0x360 frame: %s", frame.hex(" "))
-                        for bit, key in enumerate((
-                            "door_front_left", "door_front_right",
-                            "door_rear_left", "door_rear_right",
-                        )):
-                            values[key] = not bool(frame[2] & (1 << bit))
-                    else:
-                        _LOGGER.debug("No 0x360 broadcast observed; door states unknown")
-                        for key in ("door_front_left", "door_front_right",
-                                    "door_rear_left", "door_rear_right"):
-                            values.pop(key, None)
-                except ElmTimeout:
-                    _LOGGER.debug("Door CAN monitor timed out; states unknown")
-                    for key in ("door_front_left", "door_front_right",
-                                "door_rear_left", "door_rear_right"):
-                        values.pop(key, None)
 
             return {"connected": True, "engine_running": self._engine_running,
                     "retry_in": 0, "connection_error": None,
