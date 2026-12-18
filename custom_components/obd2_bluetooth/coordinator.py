@@ -238,40 +238,71 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                        and self._due(key, time.monotonic())]
                 if self.enabled_sensors.intersection(GPS_KEYS) and self._due("sync3_gps", time.monotonic()):
                     due.append("sync3_gps")
-                # Limit bus traffic; a large selection is spread over multiple
-                # coordinator ticks rather than flooding the ELM/vehicle bus.
-                for key in sorted(due)[:2]:
+                # Oldest overdue request first, rather than alphabetical
+                # order. Every selected PID gets its turn even when many
+                # high-frequency sensors are enabled.
+                due.sort(key=lambda key: (self._next_poll.get(key, 0.0), key))
+                for key in due[:2]:
+                    interval = self.poll_intervals.get(
+                        key, STANDARD_INTERVALS.get(
+                            key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5)
+                        ),
+                    )
                     try:
                         if key in STANDARD_PIDS:
                             pid = STANDARD_PIDS[key]
                             if self._supported_pids is not None and pid not in self._supported_pids:
+                                _LOGGER.debug(
+                                    "Skipping unsupported Mode 01 PID %02X (%s)",
+                                    pid, key,
+                                )
                                 continue
                             raw = await link.query(pid, timeout=3)
-                            decoded = decode(STANDARD_PIDS[key], raw or b"")
+                            decoded = decode(pid, raw or b"")
                             if key in decoded:
                                 values[key] = decoded[key]
+                            else:
+                                _LOGGER.debug(
+                                    "No decodable response for Mode 01 PID %02X (%s)",
+                                    pid, key,
+                                )
                         elif key == "ford_odometer":
                             raw = await link.query_custom("22", "DD01", "7E0", timeout=5)
                             if raw and len(raw) >= 3:
                                 values[key] = raw[0] * 65536 + raw[1] * 256 + raw[2]
+                            else:
+                                _LOGGER.debug("No valid response for selected PID %s", key)
                         elif key in FORD_RANGER_PIDS:
                             spec = FORD_RANGER_PIDS[key]
-                            raw = await link.query_custom(spec["mode"], spec["pid"], spec["header"], timeout=3)
+                            raw = await link.query_custom(
+                                spec["mode"], spec["pid"], spec["header"], timeout=3
+                            )
                             if raw and len(raw) >= spec["response_bytes"]:
-                                values[key] = evaluate_formula(spec["formula"], raw[:spec["response_bytes"]])
+                                values[key] = evaluate_formula(
+                                    spec["formula"], raw[:spec["response_bytes"]]
+                                )
+                            else:
+                                _LOGGER.debug("No valid response for selected PID %s", key)
                         elif key == "sync3_gps":
                             raw = await link.query_custom("22", "8012", "7D0", timeout=5)
                             if raw:
-                                values.update(decode_sync3_gps(raw))
+                                decoded = decode_sync3_gps(raw)
+                                if decoded:
+                                    values.update(decoded)
+                                else:
+                                    _LOGGER.debug("SYNC 3 GPS response could not be decoded")
+                            else:
+                                _LOGGER.debug("No valid response for SYNC 3 GPS")
                     except ElmTimeout:
-                        _LOGGER.debug("No response for selected PID %s; will retry at next interval", key)
+                        _LOGGER.debug(
+                            "No response for selected PID %s; will retry at next interval", key
+                        )
                     except (ValueError, IndexError) as err:
                         _LOGGER.debug("Could not decode selected PID %s: %s", key, err)
-                    interval = self.poll_intervals.get(
-                        "sync3_gps" if key == "sync3_gps" else key,
-                        STANDARD_INTERVALS.get(key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5)),
-                    )
-                    self._schedule(key, interval)
+                    finally:
+                        # Always reschedule, including unsupported PIDs and
+                        # timeouts, to avoid monopolising the request budget.
+                        self._schedule(key, interval)
 
             return {"connected": True, "engine_running": self._engine_running,
                     "retry_in": 0, "connection_error": None,
