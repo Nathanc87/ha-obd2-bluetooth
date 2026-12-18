@@ -76,6 +76,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "adapter_voltage", "engine_rpm", "ford_odometer", "fuel_rate",
             *GPS_KEYS,
         ]))
+        self.enabled_sensors.discard("turbo_boost")  # Retired experimental PID.
         self.enabled_sensors.update({"engine_rpm", "adapter_voltage"})
         self.poll_intervals = {
             **SENSOR_DEFAULT_INTERVALS,
