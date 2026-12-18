@@ -149,14 +149,9 @@ class ObdBluetoothOptionsFlow(OptionsFlow):
     """Configure which OBD sensors are created and polled."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_show_menu(
-                step_id="init",
-                menu_options=["sensors", "polling", "doors"],
-            )
         return self.async_show_menu(
             step_id="init",
-            menu_options=["sensors", "polling"],
+            menu_options=["sensors", "polling", "doors"],
         )
 
     async def async_step_sensors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
