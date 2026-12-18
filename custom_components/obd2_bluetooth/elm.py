@@ -242,16 +242,27 @@ class ElmLink:
             try:
                 await self.command("ATH1")
                 await self.command("ATCRA360")
-                try:
-                    await self.command("ATMA", timeout=duration)
-                except ElmTimeout:
-                    pass  # ATMA runs until interrupted; timeout is expected.
-                # Interrupt monitoring and collect buffered frames.
-                self._write(b"\\r")
-                try:
-                    lines = await self.command("AT", timeout=2)
-                except ElmTimeout:
-                    lines = []
+                # ATMA streams without a prompt. Capture its output directly:
+                # command() would discard it when issuing the next command.
+                async with self._lock:
+                    self._drain()
+                    self._write(b"ATMA\\r")
+                    deadline = self._loop.time() + duration
+                    while self._loop.time() < deadline:
+                        try:
+                            self._buf += await self._read_some(
+                                deadline - self._loop.time(), "ATMA"
+                            )
+                        except ElmTimeout:
+                            break
+                    self._write(b"\\r")  # Stop monitoring.
+                    try:
+                        self._buf += await self._read_some(0.5, "stop ATMA")
+                    except ElmTimeout:
+                        pass
+                    captured = bytes(self._buf)
+                    self._buf.clear()
+                lines = captured.decode("ascii", "ignore").replace("\\n", "\\r").split("\\r")
                 for line in reversed(lines):
                     compact = line.replace(" ", "").upper()
                     if not compact.startswith("360"):
