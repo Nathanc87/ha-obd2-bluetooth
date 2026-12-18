@@ -20,6 +20,7 @@ from .sync3_gps import decode_sync3_gps
 
 _LOGGER = logging.getLogger(__name__)
 POLL_INTERVAL = 1
+PID_TIME_BUDGET = 0.8  # Seconds per coordinator update, excluding engine probes.
 RECONNECT_INTERVAL = 5
 ENGINE_OFF_RPM_INTERVAL = 2
 ENGINE_ON_RPM_INTERVAL = 1
@@ -88,6 +89,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._connection_error: str | None = None
         self._connect_attempts = 0
         self._next_poll: dict[str, float] = {}
+        self._pid_response_seconds: dict[str, float] = {}
+        self._pid_last_success: dict[str, float] = {}
         self._engine_running = False
         self._running_samples = 0
         self._stopped_samples = 0
@@ -239,40 +242,44 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                        and self._due(key, time.monotonic())]
                 if self.enabled_sensors.intersection(GPS_KEYS) and self._due("sync3_gps", time.monotonic()):
                     due.append("sync3_gps")
-                # Reserve one request slot for the fastest configured sensor.
-                # Otherwise a 1-second gear request can wait behind a large
-                # backlog of slower sensors for 10+ seconds.
+                # Prioritise by how far past the requested interval each
+                # sensor is, rather than by absolute deadline alone. This
+                # keeps fast sensors responsive without starving slow ones.
                 def requested_interval(key: str) -> float:
-                    return max(1, float(self.poll_intervals.get(
+                    return max(1.0, float(self.poll_intervals.get(
                         key, STANDARD_INTERVALS.get(
                             key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5)
                         ),
                     )))
 
-                fast = [key for key in due if requested_interval(key) <= 2]
-                fast.sort(key=lambda key: (
-                    self._next_poll.get(key, 0.0), key
-                ))
-                slow = [key for key in due if key not in fast]
-                slow.sort(key=lambda key: (
-                    self._next_poll.get(key, 0.0), key
-                ))
-                # Two normal slots remain for fairness; neither class can
-                # permanently monopolise the request queue.
-                selected = fast[:1]
-                remaining = fast[1:] + slow
-                remaining.sort(key=lambda key: (
-                    self._next_poll.get(key, 0.0), key
-                ))
-                selected.extend(remaining[:2])
-                _LOGGER.debug(
-                    "OBD polling: selected=%s due=%s gear_interval=%ss",
-                    selected, len(due), self.poll_intervals.get(
-                        "transmission_gear",
-                        FORD_RANGER_PIDS.get("transmission_gear", {}).get("interval", 5),
-                    ),
-                )
-                for key in selected:
+                deadline = time.monotonic() + PID_TIME_BUDGET
+                attempted = 0
+                successful = 0
+                selected: list[str] = []
+                while due:
+                    now = time.monotonic()
+                    if attempted and now >= deadline:
+                        break
+                    due.sort(key=lambda key: (
+                        -(now - self._next_poll.get(key, now)) /
+                        requested_interval(key),
+                        self._next_poll.get(key, 0.0), key,
+                    ))
+                    # Do not start a request that is predicted to exceed
+                    # the remaining budget. Always allow the first request.
+                    eligible = due if not attempted else [
+                        key for key in due
+                        if self._pid_response_seconds.get(key, 0.15)
+                        <= deadline - now
+                    ]
+                    if not eligible:
+                        break
+                    key = eligible[0]
+                    due.remove(key)
+                    selected.append(key)
+                    attempted += 1
+                    request_started = time.monotonic()
+                    request_succeeded = False
                     interval = self.poll_intervals.get(
                         key, STANDARD_INTERVALS.get(
                             key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5)
@@ -292,6 +299,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             decoded = decode(pid, raw or b"")
                             if key in decoded:
                                 values[key] = decoded[key]
+                                request_succeeded = True
                             else:
                                 _LOGGER.debug(
                                     "No decodable response for Mode 01 PID %02X (%s)",
@@ -301,6 +309,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             raw = await link.query_custom("22", "DD01", "7E0", timeout=5)
                             if raw and len(raw) >= 3:
                                 values[key] = raw[0] * 65536 + raw[1] * 256 + raw[2]
+                                request_succeeded = True
                             else:
                                 _LOGGER.debug("No valid response for selected PID %s", key)
                         elif key in FORD_RANGER_PIDS:
@@ -312,6 +321,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                 values[key] = evaluate_formula(
                                     spec["formula"], raw[:spec["response_bytes"]]
                                 )
+                                request_succeeded = True
                             else:
                                 _LOGGER.debug("No valid response for selected PID %s", key)
                         elif key == "sync3_gps":
@@ -320,6 +330,7 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                 decoded = decode_sync3_gps(raw)
                                 if decoded:
                                     values.update(decoded)
+                                    request_succeeded = True
                                 else:
                                     _LOGGER.debug("SYNC 3 GPS response could not be decoded")
                             else:
@@ -334,6 +345,34 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         # Always reschedule, including unsupported PIDs and
                         # timeouts, to avoid monopolising the request budget.
                         self._schedule(key, interval)
+                        elapsed = time.monotonic() - request_started
+                        previous = self._pid_response_seconds.get(key, elapsed)
+                        self._pid_response_seconds[key] = (
+                            0.7 * previous + 0.3 * elapsed
+                        )
+                        if request_succeeded:
+                            successful += 1
+                            self._pid_last_success[key] = time.monotonic()
+                        _LOGGER.debug(
+                            "OBD PID timing: key=%s duration=%.3fs success=%s "
+                            "last_success_age=%.1fs",
+                            key, elapsed, request_succeeded,
+                            time.monotonic() - self._pid_last_success.get(
+                                key, request_started
+                            ),
+                        )
+                _LOGGER.debug(
+                    "OBD polling: selected=%s requests=%d successful=%d "
+                    "remaining_due=%d elapsed=%.3fs budget=%.3fs "
+                    "gear_interval=%ss",
+                    selected, attempted, successful, len(due),
+                    time.monotonic() - (deadline - PID_TIME_BUDGET),
+                    PID_TIME_BUDGET,
+                    self.poll_intervals.get(
+                        "transmission_gear",
+                        FORD_RANGER_PIDS.get("transmission_gear", {}).get("interval", 5),
+                    ),
+                )
 
             return {"connected": True, "engine_running": self._engine_running,
                     "retry_in": 0, "connection_error": None,
