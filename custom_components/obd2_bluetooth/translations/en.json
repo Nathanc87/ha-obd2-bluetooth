@@ -35,7 +35,8 @@
         "title": "Ranger OBD-II settings",
         "menu_options": {
           "sensors": "Select sensors",
-          "polling": "Sensor polling intervals"
+          "polling": "Sensor polling intervals",
+          "doors": "Experimental door status"
         }
       },
       "sensors": {
@@ -80,6 +81,13 @@
           "interval_egt_11": "EGT 11 — post turbo (Ford) (seconds)",
           "interval_egt_12": "EGT 12 — pre DPF (Ford) (seconds)",
           "interval_egt_13": "EGT 13 — post DPF (Ford) (seconds)"
+        }
+      },
+      "doors": {
+        "title": "Experimental Ford Focus door mapping",
+        "description": "Optional read-only CAN 0x360 monitoring. Focus MK3 mapping is unverified on PX3 Ranger. Polling may slow briefly; no received frame means unavailable. Test each door before relying on it.",
+        "data": {
+          "experimental_focus_doors": "Enable experimental door status"
         }
       }
     }
