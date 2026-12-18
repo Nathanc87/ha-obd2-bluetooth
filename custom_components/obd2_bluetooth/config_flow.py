@@ -152,7 +152,7 @@ class ObdBluetoothOptionsFlow(OptionsFlow):
         if user_input is not None:
             return self.async_show_menu(
                 step_id="init",
-                menu_options=["sensors", "polling"],
+                menu_options=["sensors", "polling", "doors"],
             )
         return self.async_show_menu(
             step_id="init",
@@ -186,6 +186,19 @@ class ObdBluetoothOptionsFlow(OptionsFlow):
             )
         })
         return self.async_show_form(step_id="sensors", data_schema=schema)
+
+    async def async_step_doors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                title="", data={**self.config_entry.options,
+                                "experimental_focus_doors": user_input["experimental_focus_doors"]}
+            )
+        schema = vol.Schema({
+            vol.Required("experimental_focus_doors",
+                         default=self.config_entry.options.get("experimental_focus_doors", False)):
+                selector.BooleanSelector()
+        })
+        return self.async_show_form(step_id="doors", data_schema=schema)
 
     async def async_step_polling(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
