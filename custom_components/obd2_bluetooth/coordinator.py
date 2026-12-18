@@ -239,11 +239,40 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                        and self._due(key, time.monotonic())]
                 if self.enabled_sensors.intersection(GPS_KEYS) and self._due("sync3_gps", time.monotonic()):
                     due.append("sync3_gps")
-                # Oldest overdue request first, rather than alphabetical
-                # order. Every selected PID gets its turn even when many
-                # high-frequency sensors are enabled.
-                due.sort(key=lambda key: (self._next_poll.get(key, 0.0), key))
-                for key in due[:2]:
+                # Reserve one request slot for the fastest configured sensor.
+                # Otherwise a 1-second gear request can wait behind a large
+                # backlog of slower sensors for 10+ seconds.
+                def requested_interval(key: str) -> float:
+                    return max(1, float(self.poll_intervals.get(
+                        key, STANDARD_INTERVALS.get(
+                            key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5)
+                        ),
+                    )))
+
+                fast = [key for key in due if requested_interval(key) <= 2]
+                fast.sort(key=lambda key: (
+                    self._next_poll.get(key, 0.0), key
+                ))
+                slow = [key for key in due if key not in fast]
+                slow.sort(key=lambda key: (
+                    self._next_poll.get(key, 0.0), key
+                ))
+                # Two normal slots remain for fairness; neither class can
+                # permanently monopolise the request queue.
+                selected = fast[:1]
+                remaining = fast[1:] + slow
+                remaining.sort(key=lambda key: (
+                    self._next_poll.get(key, 0.0), key
+                ))
+                selected.extend(remaining[:2])
+                _LOGGER.debug(
+                    "OBD polling: selected=%s due=%s gear_interval=%ss",
+                    selected, len(due), self.poll_intervals.get(
+                        "transmission_gear",
+                        FORD_RANGER_PIDS.get("transmission_gear", {}).get("interval", 5),
+                    ),
+                )
+                for key in selected:
                     interval = self.poll_intervals.get(
                         key, STANDARD_INTERVALS.get(
                             key, FORD_RANGER_PIDS.get(key, {}).get("interval", 5)
