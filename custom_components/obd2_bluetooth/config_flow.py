@@ -50,7 +50,6 @@ SENSOR_LABELS = {
     "egt_11": "EGT 11 — post turbo (Ford)",
     "egt_12": "EGT 12 — pre DPF (Ford)",
     "egt_13": "EGT 13 — post DPF (Ford)",
-    "turbo_boost": "Turbo boost pressure (Ford, experimental)",
     "sync3_gps_latitude": "SYNC 3 GPS latitude",
     "sync3_gps_longitude": "SYNC 3 GPS longitude",
     "sync3_gps_altitude": "SYNC 3 GPS altitude",
@@ -166,11 +165,13 @@ class ObdBluetoothOptionsFlow(OptionsFlow):
                 title="",
                 data={
                     **self.config_entry.options,
-                    "enabled_sensors": user_input["enabled_sensors"],
+                    "enabled_sensors": [key for key in user_input["enabled_sensors"]
+                                        if key in SENSOR_LABELS],
                 },
             )
 
-        current = self.config_entry.options.get("enabled_sensors", DEFAULT_ENABLED)
+        current = [key for key in self.config_entry.options.get("enabled_sensors", DEFAULT_ENABLED)
+                   if key in SENSOR_LABELS]
         options = [
             selector.SelectOptionDict(value=key, label=label)
             for key, label in SENSOR_LABELS.items()
