@@ -59,3 +59,22 @@ class EngineRunning(ObdEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return bool((self.coordinator.data or {}).get("engine_running"))
+
+
+class ExperimentalDoor(ObdEntity, BinarySensorEntity):
+    """Unverified Focus 0x360 mapping; unknown without a received frame."""
+
+    _attr_device_class = BinarySensorDeviceClass.DOOR
+
+    def __init__(self, coordinator, key: str, name: str) -> None:
+        super().__init__(coordinator, key)
+        self._attr_name = name + " (experimental)"
+
+    @property
+    def available(self) -> bool:
+        data = self.coordinator.data or {}
+        return bool(data.get("connected")) and self._key in data.get("values", {})
+
+    @property
+    def is_on(self) -> bool | None:
+        return (self.coordinator.data or {}).get("values", {}).get(self._key)
