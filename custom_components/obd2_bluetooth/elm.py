@@ -232,55 +232,6 @@ class ElmLink:
                     except ElmError as err:
                         _LOGGER.debug("Could not restore ELM header/display settings: %s", err)
 
-    async def monitor_focus_door_frame(self, duration: float = 0.65) -> bytes | None:
-        """Listen briefly for a broadcast 0x360 frame; never transmit CAN data.
-
-        Focus MK3 reference only. This is a passive bus observation, not
-        a Mode 22 PID request. Restore normal OBD settings after monitoring.
-        """
-        async with self._request_lock:
-            try:
-                await self.command("ATH1")
-                await self.command("ATCRA360")
-                # ATMA streams without a prompt. Capture its output directly:
-                # command() would discard it when issuing the next command.
-                async with self._lock:
-                    self._drain()
-                    self._write(b"ATMA\r")
-                    deadline = self._loop.time() + duration
-                    while self._loop.time() < deadline:
-                        try:
-                            self._buf += await self._read_some(
-                                deadline - self._loop.time(), "ATMA"
-                            )
-                        except ElmTimeout:
-                            break
-                    self._write(b"\r")  # Stop monitoring.
-                    try:
-                        self._buf += await self._read_some(0.5, "stop ATMA")
-                    except ElmTimeout:
-                        pass
-                    captured = bytes(self._buf)
-                    self._buf.clear()
-                lines = captured.decode("ascii", "ignore").replace("\n", "\r").split("\r")
-                for line in reversed(lines):
-                    compact = line.replace(" ", "").upper()
-                    if not compact.startswith("360"):
-                        continue
-                    try:
-                        data = bytes.fromhex(compact[3:])
-                    except ValueError:
-                        continue
-                    if len(data) == 9 and data[0] == 8:
-                        data = data[1:]
-                    if len(data) == 8:
-                        return data
-                return None
-            finally:
-                if not self._closed:
-                    await self.command("ATCRA")
-                    await self.command("ATH0")
-
     async def supported_pids(self) -> set[int]:
         supported: set[int] = set()
         for base in (0x00, 0x20, 0x40):
