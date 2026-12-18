@@ -31,10 +31,54 @@
   "options": {
     "step": {
       "init": {
-        "title": "Ranger OBD-II sensor selection",
-        "description": "Select the readings to create and poll. Engine RPM and adapter voltage remain enabled for connection and engine-state management.",
+        "title": "Ranger OBD-II settings",
+        "menu_options": {
+          "sensors": "Select sensors",
+          "polling": "Sensor polling intervals"
+        }
+      },
+      "sensors": {
+        "title": "Select OBD-II sensors",
+        "description": "Select readings to create and poll. Engine RPM and adapter voltage remain enabled for engine detection.",
         "data": {
           "enabled_sensors": "Enabled sensors"
+        }
+      },
+      "polling": {
+        "title": "Sensor polling intervals",
+        "description": "Set target intervals in seconds. Requests run sequentially; actual updates may be slower when many sensors are enabled.",
+        "data": {
+          "interval_engine_rpm_off": "Engine RPM — engine off (seconds)",
+          "interval_engine_rpm_on": "Engine RPM — engine running (seconds)",
+          "interval_adapter_voltage_off": "Adapter voltage — engine off (seconds)",
+          "interval_adapter_voltage_on": "Adapter voltage — engine running (seconds)",
+          "interval_sync3_gps": "SYNC 3 GPS (all GPS values) (seconds)",
+          "interval_ford_odometer": "Odometer (Ford) (seconds)",
+          "interval_fuel_rate": "Fuel rate (seconds)",
+          "interval_speed": "Vehicle speed (seconds)",
+          "interval_coolant_temp": "Coolant temperature (seconds)",
+          "interval_oil_temp": "Engine oil temperature (seconds)",
+          "interval_intake_temp": "Intake air temperature (seconds)",
+          "interval_ambient_temp": "Outside temperature (seconds)",
+          "interval_fuel_level": "Fuel level (seconds)",
+          "interval_engine_load": "Engine load (seconds)",
+          "interval_throttle": "Throttle position (seconds)",
+          "interval_intake_pressure": "Intake manifold pressure (seconds)",
+          "interval_baro_pressure": "Barometric pressure (seconds)",
+          "interval_maf": "Mass air flow (seconds)",
+          "interval_ecu_voltage": "ECU voltage (seconds)",
+          "interval_run_time": "Engine run time (seconds)",
+          "interval_dtc_count": "Diagnostic trouble code count (seconds)",
+          "interval_check_engine": "Check engine light (seconds)",
+          "interval_transmission_temp": "Transmission temperature (Ford) (seconds)",
+          "interval_transmission_gear": "Transmission gear (Ford) (seconds)",
+          "interval_battery_soc": "Battery state of charge (Ford) (seconds)",
+          "interval_alternator_current": "Alternator current (Ford) (seconds)",
+          "interval_battery_current": "Battery current (Ford) (seconds)",
+          "interval_dpf_soot": "DPF soot blockage (Ford) (seconds)",
+          "interval_egt_11": "EGT 11 — post turbo (Ford) (seconds)",
+          "interval_egt_12": "EGT 12 — pre DPF (Ford) (seconds)",
+          "interval_egt_13": "EGT 13 — post DPF (Ford) (seconds)"
         }
       }
     }
