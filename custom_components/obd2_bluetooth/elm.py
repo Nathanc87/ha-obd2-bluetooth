@@ -232,6 +232,44 @@ class ElmLink:
                     except ElmError as err:
                         _LOGGER.debug("Could not restore ELM header/display settings: %s", err)
 
+    async def monitor_focus_door_frame(self, duration: float = 0.65) -> bytes | None:
+        """Listen briefly for a broadcast 0x360 frame; never transmit CAN data.
+
+        Focus MK3 reference only. This is a passive bus observation, not
+        a Mode 22 PID request. Restore normal OBD settings after monitoring.
+        """
+        async with self._request_lock:
+            try:
+                await self.command("ATH1")
+                await self.command("ATCRA360")
+                try:
+                    await self.command("ATMA", timeout=duration)
+                except ElmTimeout:
+                    pass  # ATMA runs until interrupted; timeout is expected.
+                # Interrupt monitoring and collect buffered frames.
+                self._write(b"\\r")
+                try:
+                    lines = await self.command("AT", timeout=2)
+                except ElmTimeout:
+                    lines = []
+                for line in reversed(lines):
+                    compact = line.replace(" ", "").upper()
+                    if not compact.startswith("360"):
+                        continue
+                    try:
+                        data = bytes.fromhex(compact[3:])
+                    except ValueError:
+                        continue
+                    if len(data) == 9 and data[0] == 8:
+                        data = data[1:]
+                    if len(data) == 8:
+                        return data
+                return None
+            finally:
+                if not self._closed:
+                    await self.command("ATCRA")
+                    await self.command("ATH0")
+
     async def supported_pids(self) -> set[int]:
         supported: set[int] = set()
         for base in (0x00, 0x20, 0x40):
