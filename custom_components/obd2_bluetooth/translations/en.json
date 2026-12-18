@@ -32,114 +32,56 @@
   "options": {
     "step": {
       "init": {
-        "title": "Ranger OBD-II sensor selection",
+        "title": "Ranger OBD-II settings",
         "menu_options": {
-          "sensor_intervals": "Sensor update intervals",
-          "custom_pids": "Custom PID manager",
-          "sync3_gps": "SYNC 3 GPS",
-          "ford_pid_library": "Ford Ranger PID library",
-          "engine_running": "Engine running detection"
-        },
-        "description": "Select the readings to create and poll. Engine RPM and adapter voltage remain enabled for connection and engine-state management.",
+          "sensors": "Select sensors",
+          "polling": "Sensor polling intervals"
+        }
+      },
+      "sensors": {
+        "title": "Select OBD-II sensors",
+        "description": "Select readings to create and poll. Engine RPM and adapter voltage remain enabled for engine detection.",
         "data": {
           "enabled_sensors": "Enabled sensors"
         }
       },
-      "ford_pid_library": {
-        "title": "Ford Ranger PID library",
-        "description": "Select the built-in Ford Ranger sensors to enable. The odometer uses Ford Mode 22 DID DD01 on ECU header 7E0 and has been confirmed working on a 2021 PX3 Ranger. Oil temperature is available separately through standard Mode 01 PID 5C when supported by the ECU. Torque App definitions supplied by the user are transcribed for gear, battery current, battery state of charge, alternator current, DPF soot blockage and EGT 11/12/13. Other entries, including turbo boost, should be verified against live ECU responses.",
+      "polling": {
+        "title": "Sensor polling intervals",
+        "description": "Set target intervals in seconds. Requests run sequentially; actual updates may be slower when many sensors are enabled.",
         "data": {
-          "odometer": "Odometer — Ford Mode 22 DD01 (confirmed on 2021 PX3)",
-          "transmission_temp": "Transmission temperature — five-cylinder PX reference",
-          "transmission_gear": "Transmission gear — community-reported",
-          "exhaust_gas_temp": "Exhaust gas temperature — community-reported",
-          "turbo_boost": "Turbo boost pressure — unverified candidate"
-        }
-      },
-      "sync3_gps": {
-        "title": "SYNC 3 GPS",
-        "description": "Enable GPS data polling from the Ford SYNC 3 APIM using Mode 22 DID 8012 and CAN header 7D0. This option is only for vehicles fitted with compatible SYNC 3 hardware.",
-        "data": {
-          "enabled": "Enable SYNC 3 GPS sensors"
-        }
-      },
-      "sensor_intervals": {
-        "title": "Sensor update intervals",
-        "description": "Set individual target polling intervals in seconds. Requests are sent sequentially, so actual updates may be slower when many PIDs are enabled.",
-        "data": {
-          "scan_interval": "Fallback interval (seconds)",
-          "interval_adapter_voltage": "Starter battery voltage interval (seconds)",
-          "interval_ecu_voltage": "ECU voltage interval (seconds)",
-          "interval_rpm": "Engine RPM interval (seconds)",
-          "interval_speed": "Vehicle speed interval (seconds)",
-          "interval_coolant_temp": "Coolant temperature interval (seconds)",
-          "interval_oil_temp": "Oil temperature interval (seconds)",
-          "interval_intake_temp": "Intake air temperature interval (seconds)",
-          "interval_ambient_temp": "Ambient temperature interval (seconds)",
-          "interval_fuel_level": "Fuel level interval (seconds)",
-          "interval_engine_load": "Engine load interval (seconds)",
-          "interval_throttle": "Throttle position interval (seconds)",
-          "interval_intake_pressure": "Intake pressure interval (seconds)",
-          "interval_baro_pressure": "Barometric pressure interval (seconds)",
-          "interval_maf": "Mass air flow interval (seconds)",
-          "interval_fuel_rate": "Fuel rate interval (seconds)",
-          "interval_run_time": "Engine run time interval (seconds)",
-          "interval_dtc_count": "Trouble code count interval (seconds)",
-          "interval_check_engine": "Check engine light interval (seconds)"
-        }
-      },
-      "custom_pids": {
-        "title": "Custom PID manager",
-        "menu_options": {
-          "custom_pid_add": "Add a custom PID",
-          "custom_pid_edit": "Edit a custom PID",
-          "custom_pid_remove": "Remove a custom PID"
-        }
-      },
-      "custom_pid_add": {
-        "title": "Add or edit custom PID",
-        "description": "Configure a read-only OBD request. Mode 22 is commonly used for manufacturer-specific Ford data. Formula variables A-H represent response bytes in order.",
-        "data": {
-          "name": "Sensor name",
-          "mode": "OBD mode (hex)",
-          "pid": "PID (hex)",
-          "header": "ECU CAN header (optional, e.g. 7E1)",
-          "response_bytes": "Number of response bytes to read (1–32)",
-          "formula": "Formula (e.g. A*10/16)",
-          "unit": "Unit of measurement",
-          "interval": "Update interval (seconds)",
-          "enabled": "Enable this custom sensor"
-        }
-      },
-      "custom_pid_test": {
-        "title": "Test custom PID",
-        "description": "Raw response: {raw}\nCalculated value: {value}\nTest result: {error}\n\nA failed test does not prevent saving. The vehicle may need to be running or the ECU may not support this PID.",
-        "data": {
-          "save": "Save this custom sensor"
-        }
-      },
-      "custom_pid_edit": {
-        "title": "Select custom PID to edit",
-        "data": {
-          "pid_id": "Custom sensor"
-        }
-      },
-      "custom_pid_remove": {
-        "title": "Remove custom PID",
-        "data": {
-          "pid_id": "Custom sensor"
-        }
-      },
-      "engine_running": {
-        "title": "Engine running detection",
-        "description": "Optionally select a binary sensor that indicates when the engine is running. OBD polling and adapter connection attempts are suspended unless the sensor is on. If the sensor is unavailable or missing, polling is suspended. Leave unselected to keep polling enabled.",
-        "data": {
-          "engine_running_entity": "Engine running binary sensor"
+          "interval_engine_rpm_off": "Engine RPM — engine off (seconds)",
+          "interval_engine_rpm_on": "Engine RPM — engine running (seconds)",
+          "interval_adapter_voltage_off": "Adapter voltage — engine off (seconds)",
+          "interval_adapter_voltage_on": "Adapter voltage — engine running (seconds)",
+          "interval_sync3_gps": "SYNC 3 GPS (all GPS values) (seconds)",
+          "interval_ford_odometer": "Odometer (Ford) (seconds)",
+          "interval_fuel_rate": "Fuel rate (seconds)",
+          "interval_speed": "Vehicle speed (seconds)",
+          "interval_coolant_temp": "Coolant temperature (seconds)",
+          "interval_oil_temp": "Engine oil temperature (seconds)",
+          "interval_intake_temp": "Intake air temperature (seconds)",
+          "interval_ambient_temp": "Outside temperature (seconds)",
+          "interval_fuel_level": "Fuel level (seconds)",
+          "interval_engine_load": "Engine load (seconds)",
+          "interval_throttle": "Throttle position (seconds)",
+          "interval_intake_pressure": "Intake manifold pressure (seconds)",
+          "interval_baro_pressure": "Barometric pressure (seconds)",
+          "interval_maf": "Mass air flow (seconds)",
+          "interval_ecu_voltage": "ECU voltage (seconds)",
+          "interval_run_time": "Engine run time (seconds)",
+          "interval_dtc_count": "Diagnostic trouble code count (seconds)",
+          "interval_check_engine": "Check engine light (seconds)",
+          "interval_transmission_temp": "Transmission temperature (Ford) (seconds)",
+          "interval_transmission_gear": "Transmission gear (Ford) (seconds)",
+          "interval_battery_soc": "Battery state of charge (Ford) (seconds)",
+          "interval_alternator_current": "Alternator current (Ford) (seconds)",
+          "interval_battery_current": "Battery current (Ford) (seconds)",
+          "interval_dpf_soot": "DPF soot blockage (Ford) (seconds)",
+          "interval_egt_11": "EGT 11 — post turbo (Ford) (seconds)",
+          "interval_egt_12": "EGT 12 — pre DPF (Ford) (seconds)",
+          "interval_egt_13": "EGT 13 — post DPF (Ford) (seconds)"
         }
       }
-    },
-    "error": {
-      "invalid_pid": "Invalid custom PID definition. Check the mode, PID, formula and sensor name."
     }
   }
 }
