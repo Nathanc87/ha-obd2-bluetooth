@@ -255,14 +255,14 @@ class ElmLink:
                             )
                         except ElmTimeout:
                             break
-                    self._write(b"\\r")  # Stop monitoring.
+                    self._write(b"\r")  # Stop monitoring.
                     try:
                         self._buf += await self._read_some(0.5, "stop ATMA")
                     except ElmTimeout:
                         pass
                     captured = bytes(self._buf)
                     self._buf.clear()
-                lines = captured.decode("ascii", "ignore").replace("\\n", "\\r").split("\\r")
+                lines = captured.decode("ascii", "ignore").replace("\n", "\r").split("\\r")
                 for line in reversed(lines):
                     compact = line.replace(" ", "").upper()
                     if not compact.startswith("360"):
