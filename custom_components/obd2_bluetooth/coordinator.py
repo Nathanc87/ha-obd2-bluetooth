@@ -11,7 +11,7 @@ from homeassistant.const import CONF_ADDRESS
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .bluez import BluezClient, BluezError
-from .const import DOMAIN, SENSOR_DEFAULT_INTERVALS
+from .const import DOMAIN, SENSOR_DEFAULT_INTERVALS, DETECT_RETRY
 from .custom_pid import evaluate_formula
 from .elm import ElmError, ElmLink, ElmTimeout
 from .ford_pid_library import FORD_RANGER_PIDS
@@ -93,6 +93,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._voltage_high_samples = 0
         self._voltage_low_samples = 0
         self._rpm_status = "not_polled"
+        self._supported_pids: set[int] | None = None
+        self._next_detect = 0.0
         self._engine_detection_source = "unknown"
         self._bluez.profile.on_disconnect_request = lambda _device: self._close_fd()
 
@@ -174,10 +176,27 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         assert link is not None
         try:
             now = time.monotonic()
-            if self._due("engine_rpm", now):
+            # Reintroduce the original supported-PID discovery. A sleeping
+            # ECU does not prevent adapter voltage or enhanced PID polling.
+            if self._supported_pids is None and now >= self._next_detect:
+                try:
+                    supported = await link.supported_pids()
+                except ElmTimeout:
+                    supported = set()
+                    _LOGGER.debug("Supported-PID discovery timed out")
+                if supported:
+                    self._supported_pids = supported
+                    _LOGGER.info("Supported Mode 01 PIDs: %s",
+                                 " ".join(f"{pid:02X}" for pid in sorted(supported)))
+                else:
+                    self._next_detect = time.monotonic() + DETECT_RETRY
+                    _LOGGER.debug("No Mode 01 support response; retry in %ss", DETECT_RETRY)
+            if self._due("engine_rpm", time.monotonic()):
                 rpm = None
                 try:
-                    raw = await link.query(0x0C, timeout=2)
+                    raw = (await link.query(0x0C, timeout=3)
+                           if self._supported_pids is None or 0x0C in self._supported_pids
+                           else None)
                     self._rpm_status = "ok" if raw and len(raw) >= 2 else "no_valid_response"
                     if raw and len(raw) >= 2:
                         rpm = (raw[0] * 256 + raw[1]) / 4
@@ -224,7 +243,10 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 for key in sorted(due)[:2]:
                     try:
                         if key in STANDARD_PIDS:
-                            raw = await link.query(STANDARD_PIDS[key], timeout=3)
+                            pid = STANDARD_PIDS[key]
+                            if self._supported_pids is not None and pid not in self._supported_pids:
+                                continue
+                            raw = await link.query(pid, timeout=3)
                             decoded = decode(STANDARD_PIDS[key], raw or b"")
                             if key in decoded:
                                 values[key] = decoded[key]
@@ -292,6 +314,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._link = link
         self._next_poll.clear()
         self._rpm_status = "not_polled"
+        self._supported_pids = None
+        self._next_detect = 0.0
         self._voltage_high_samples = 0
         self._voltage_low_samples = 0
         self._connection_error = None
