@@ -82,7 +82,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **SENSOR_DEFAULT_INTERVALS,
             **entry.options.get("poll_intervals", {}),
         }
-        self._experimental_focus_doors = entry.options.get("experimental_focus_doors", False)\n        self._bluez = bluez
+        self._experimental_focus_doors = entry.options.get("experimental_focus_doors", False)
+        self._bluez = bluez
         self._link: ElmLink | None = None
         self._next_attempt = 0.0
         self._connection_error: str | None = None
