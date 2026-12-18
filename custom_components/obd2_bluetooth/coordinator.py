@@ -252,7 +252,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     try:
                         if key in STANDARD_PIDS:
                             pid = STANDARD_PIDS[key]
-                            if self._supported_pids is not None and pid not in self._supported_pids:
+                            if (self._supported_pids is not None and pid not in self._supported_pids
+                                    and key != "oil_temp"):
                                 _LOGGER.debug(
                                     "Skipping unsupported Mode 01 PID %02X (%s)",
                                     pid, key,
