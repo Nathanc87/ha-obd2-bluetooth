@@ -55,9 +55,4 @@ FORD_RANGER_PIDS = {
         "response_bytes": 1, "formula": "A*5", "unit": "°C", "interval": 5,
         "confidence": "Transcribed from user-supplied Torque PID reference; not live-verified.",
     },
-    "turbo_boost": {
-        "name": "Turbo boost pressure", "mode": "22", "pid": "09DB", "header": "7E0",
-        "response_bytes": 1, "formula": "A", "unit": "kPa", "interval": 2,
-        "confidence": "Experimental candidate; not from the supplied Torque reference.",
-    },
 }
