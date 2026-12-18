@@ -96,7 +96,8 @@ class ObdCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._voltage_low_samples = 0
         self._rpm_status = "not_polled"
         self._supported_pids: set[int] | None = None
-        self._next_detect = 0.0\n        self._next_door_probe = 0.0
+        self._next_detect = 0.0
+        self._next_door_probe = 0.0
         self._engine_detection_source = "unknown"
         self._bluez.profile.on_disconnect_request = lambda _device: self._close_fd()
 
