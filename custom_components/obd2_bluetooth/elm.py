@@ -246,7 +246,7 @@ class ElmLink:
                 # command() would discard it when issuing the next command.
                 async with self._lock:
                     self._drain()
-                    self._write(b"ATMA\\r")
+                    self._write(b"ATMA\r")
                     deadline = self._loop.time() + duration
                     while self._loop.time() < deadline:
                         try:
@@ -262,7 +262,7 @@ class ElmLink:
                         pass
                     captured = bytes(self._buf)
                     self._buf.clear()
-                lines = captured.decode("ascii", "ignore").replace("\n", "\r").split("\\r")
+                lines = captured.decode("ascii", "ignore").replace("\n", "\r").split("\r")
                 for line in reversed(lines):
                     compact = line.replace(" ", "").upper()
                     if not compact.startswith("360"):
